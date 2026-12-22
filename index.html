@@ -1,1 +1,23 @@
-
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preditiva Unipar</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0d6efd">
+<style>
+body{font-family:Arial,sans-serif;margin:0;background:#f4f6f9;color:#222}
+header{background:#0d6efd;color:#fff;padding:18px;text-align:center}
+main{padding:20px;max-width:600px;margin:auto}
+.card{background:#fff;border-radius:12px;padding:18px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+</style>
+</head>
+<body>
+<header><h1>Preditiva Unipar</h1><p>Cubatão</p></header>
+<main><div class="card"><h2>Funcionou</h2><p>Se você está vendo esta tela, o site está no ar.</p></div></main>
+<script>
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js');}
+</script>
+</body>
+</html>
