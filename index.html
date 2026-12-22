@@ -1,79 +1,95 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Preditiva Unipar</title>
-<link rel="manifest" href="manifest.json">
+<html lang="pt-BR"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Preditiva Unipar</title><link rel="manifest" href="manifest.json">
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <style>
-body{font-family:Arial;margin:0;background:#eef2f7}
-header{background:#0b3d91;color:#fff;padding:18px}
-h1{margin:0;font-size:22px}
-main{padding:14px;max-width:600px;margin:auto}
-input{width:100%;padding:13px;margin:6px 0;border:1px solid #bbb;border-radius:10px;font-size:16px;box-sizing:border-box}
-button{width:100%;padding:14px;background:#0b3d91;color:#fff;border:0;border-radius:10px;font-size:16px;font-weight:bold}
-.card{background:#fff;padding:14px;margin:10px 0;border-radius:12px;display:flex;justify-content:space-between;align-items:center}
-.tag{font-weight:bold;font-size:18px;color:#0b3d91}
-.small{color:#555;font-size:14px;margin-top:3px}
-.del{width:auto;background:#d32f2f;padding:9px 12px}
-</style>
-</head>
-<body>
-<header><h1>Preditiva Unipar</h1><div>Lista de TAGs</div></header>
+body{font-family:Arial;margin:0;background:#eef2f7}header{background:#0b3d91;color:#fff;padding:16px}
+h1{margin:0;font-size:21px}main{padding:12px;max-width:650px;margin:auto}
+input,select{width:100%;padding:12px;margin:5px 0;border:1px solid #bbb;border-radius:10px;font-size:16px;box-sizing:border-box;background:#fff}
+button{width:100%;padding:13px;background:#0b3d91;color:#fff;border:0;border-radius:10px;font-size:16px;font-weight:bold;margin:5px 0}
+.card{background:#fff;padding:13px;margin:9px 0;border-radius:12px}.tag{font-weight:bold;font-size:18px;color:#0b3d91}
+.small{color:#444;font-size:14px;margin-top:3px}.badge{display:inline-block;padding:3px 8px;border-radius:20px;background:#ffe082;font-size:12px;font-weight:bold;margin-top:6px}
+.hib{background:#ef9a9a}.ches{background:#a5d6a7}
+#detalhe{position:fixed;inset:0;background:#fff;overflow:auto;padding:16px;display:none;z-index:9}
+img{width:100%;border-radius:12px;margin:10px 0}.linha{border-bottom:1px solid #ddd;padding:9px 0;font-size:14px;word-break:break-word}
+</style></head><body>
+<header><h1>Preditiva Unipar</h1><div id="total">Importe a planilha pra começar</div></header>
 <main>
-<input id="busca" placeholder="🔎 Buscar TAG ou equipamento" oninput="mostrar()">
-
-<input id="tag" placeholder="TAG - ex: P-101A">
-<input id="equip" placeholder="Equipamento - ex: Bomba centrífuga">
-<input id="area" placeholder="Área - ex: Utilidades">
-<button onclick="adicionar()">+ Adicionar TAG</button>
-
+<input type="file" id="arquivo" accept=".xlsx,.xls">
+<button onclick="importar()">📥 Importar Excel</button>
+<input id="busca" placeholder="🔎 Buscar TAG, equipamento ou área" oninput="mostrar()">
+<select id="fArea" onchange="mostrar()"><option value="">Todas as áreas</option></select>
+<select id="fClass" onchange="mostrar()">
+<option value="">Todas as classificações</option><option>Hibernado</option><option>Chesterton</option><option>Combustão</option><option value="SEM">Sem classificação</option>
+</select>
 <div id="lista"></div>
 </main>
+<div id="detalhe"></div>
 <script>
-let tags=JSON.parse(localStorage.getItem('tags')||'[]');
-if(tags.length==0){
- tags=[
-  {tag:'P-101A',equip:'Bomba centrífuga',area:'Utilidades'},
-  {tag:'M-201',equip:'Motor elétrico',area:'Produção'},
-  {tag:'C-301',equip:'Compressor de ar',area:'Utilidades'}
- ];
- salvar();
+let equipamentos=[],abas={},atual=null;
+function db(){return new Promise((res,rej)=>{let r=indexedDB.open('preditiva',1);
+r.onupgradeneeded=()=>r.result.createObjectStore('kv');
+r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function salvar(k,v){let d=await db();d.transaction('kv','readwrite').objectStore('kv').put(v,k)}
+async function ler(k){let d=await db();return new Promise(res=>{let q=d.transaction('kv').objectStore('kv').get(k);
+q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})}
+async function importar(){
+ let f=document.getElementById('arquivo').files[0];
+ if(!f)return alert('Selecione a planilha primeiro');
+ let wb=XLSX.read(await f.arrayBuffer());
+ abas={};
+ wb.SheetNames.forEach(n=>abas[n]=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''}));
+ let linhas=abas['EQUIPAMENTOS']||[];
+ equipamentos=linhas.slice(1).filter(r=>r[2]).map(r=>({area:r[0],desc:r[1],tag:String(r[2]).trim(),rodizio:r[3],class:r[4]||''}));
+ await salvar('equipamentos',equipamentos);await salvar('abas',abas);
+ montarAreas();mostrar();alert(equipamentos.length+' equipamentos importados');
 }
-function salvar(){localStorage.setItem('tags',JSON.stringify(tags))}
-function adicionar(){
- let t=document.getElementById('tag').value.trim();
- if(!t)return alert('Digite a TAG');
- tags.unshift({
-  tag:t,
-  equip:document.getElementById('equip').value,
-  area:document.getElementById('area').value
- });
- salvar();mostrar();
- document.getElementById('tag').value='';
- document.getElementById('equip').value='';
- document.getElementById('area').value='';
-}
-function apagar(i){
- if(confirm('Apagar essa TAG?')){tags.splice(i,1);salvar();mostrar()}
+function montarAreas(){
+ let areas=[...new Set(equipamentos.map(x=>x.area))].sort();
+ document.getElementById('fArea').innerHTML='<option value="">Todas as áreas</option>'+areas.map(a=>`<option>${a}</option>`).join('');
 }
 function mostrar(){
- let b=document.getElementById('busca').value.toLowerCase();
- let html='';
- tags.forEach((x,i)=>{
-  let texto=(x.tag+' '+x.equip+' '+x.area).toLowerCase();
-  if(texto.includes(b)){
-   html+=`<div class="card"><div>
-   <div class="tag">${x.tag}</div>
-   <div class="small">${x.equip}</div>
-   <div class="small">📍 ${x.area}</div>
-   </div><button class="del" onclick="apagar(${i})">Apagar</button></div>`;
-  }
- });
- document.getElementById('lista').innerHTML=html||'<p>Nenhuma TAG encontrada.</p>';
+ let b=document.getElementById('busca').value.toLowerCase(),a=document.getElementById('fArea').value,c=document.getElementById('fClass').value;
+ let lista=equipamentos.filter(x=>(x.tag+' '+x.desc+' '+x.area).toLowerCase().includes(b)&&(!a||x.area==a)&&(!c||(c=='SEM'?!x.class:x.class==c)));
+ document.getElementById('total').textContent=lista.length+' de '+equipamentos.length+' equipamentos';
+ document.getElementById('lista').innerHTML=lista.slice(0,200).map(x=>{
+  let i=equipamentos.indexOf(x),cls=x.class=='Hibernado'?'hib':x.class=='Chesterton'?'ches':'';
+  return `<div class="card" onclick="abrir(${i})"><div class="tag">${x.tag}</div>
+  <div class="small">${x.desc}</div><div class="small">📍 ${x.area} • Rodízio: ${x.rodizio||'-'}</div>
+  ${x.class?`<span class="badge ${cls}">${x.class}</span>`:''}</div>`}).join('')+(lista.length>200?'<p>Mostrando 200. Use a busca ou filtro.</p>':'');
 }
-mostrar();
+async function abrir(i){
+ atual=equipamentos[i];let foto=await ler('foto_'+atual.tag+'_'+atual.area);
+ let historico='';
+ Object.keys(abas).forEach(nome=>{
+  if(nome=='EQUIPAMENTOS')return;
+  abas[nome].forEach(r=>{
+   if(r.some(v=>String(v).trim()==atual.tag))
+    historico+=`<div class="linha"><b>${nome}</b><br>${r.filter(v=>v!=='').join(' • ')}</div>`;
+  });
+ });
+ let d=document.getElementById('detalhe');d.style.display='block';
+ d.innerHTML=`<button onclick="document.getElementById('detalhe').style.display='none'">← Voltar</button>
+ <h2>${atual.tag}</h2>
+ ${foto?`<img src="${foto}">`:''}
+ <div class="linha"><b>Equipamento:</b> ${atual.desc}</div>
+ <div class="linha"><b>Área:</b> ${atual.area}</div>
+ <div class="linha"><b>Rodízio:</b> ${atual.rodizio||'-'}</div>
+ <div class="linha"><b>Classificação:</b> ${atual.class||'Sem classificação'}</div>
+ <input type="file" accept="image/*" onchange="salvarFoto(this)">
+ <h3>Dados nas outras abas</h3>${historico||'<p>Nada encontrado nas outras abas.</p>'}`;
+}
+function salvarFoto(input){
+ let f=input.files[0];if(!f)return;
+ let img=new Image();img.onload=async()=>{
+  let cv=document.createElement('canvas'),escala=Math.min(1,1000/img.width);
+  cv.width=img.width*escala;cv.height=img.height*escala;
+  cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+  await salvar('foto_'+atual.tag+'_'+atual.area,cv.toDataURL('image/jpeg',.75));
+  alert('Foto salva offline');abrir(equipamentos.indexOf(atual));
+ };img.src=URL.createObjectURL(f);
+}
+(async()=>{equipamentos=await ler('equipamentos')||[];abas=await ler('abas')||{};montarAreas();mostrar()})();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
-</script>
-</body>
-</html>
+</script></body></html>
