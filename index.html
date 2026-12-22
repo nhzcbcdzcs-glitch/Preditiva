@@ -2,22 +2,78 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Preditiva Unipar</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#0d6efd">
 <style>
-body{font-family:Arial,sans-serif;margin:0;background:#f4f6f9;color:#222}
-header{background:#0d6efd;color:#fff;padding:18px;text-align:center}
-main{padding:20px;max-width:600px;margin:auto}
-.card{background:#fff;border-radius:12px;padding:18px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+body{font-family:Arial;margin:0;background:#eef2f7}
+header{background:#0b3d91;color:#fff;padding:18px}
+h1{margin:0;font-size:22px}
+main{padding:14px;max-width:600px;margin:auto}
+input{width:100%;padding:13px;margin:6px 0;border:1px solid #bbb;border-radius:10px;font-size:16px;box-sizing:border-box}
+button{width:100%;padding:14px;background:#0b3d91;color:#fff;border:0;border-radius:10px;font-size:16px;font-weight:bold}
+.card{background:#fff;padding:14px;margin:10px 0;border-radius:12px;display:flex;justify-content:space-between;align-items:center}
+.tag{font-weight:bold;font-size:18px;color:#0b3d91}
+.small{color:#555;font-size:14px;margin-top:3px}
+.del{width:auto;background:#d32f2f;padding:9px 12px}
 </style>
 </head>
 <body>
-<header><h1>Preditiva Unipar</h1><p>Cubatão</p></header>
-<main><div class="card"><h2>Funcionou</h2><p>Se você está vendo esta tela, o site está no ar.</p></div></main>
+<header><h1>Preditiva Unipar</h1><div>Lista de TAGs</div></header>
+<main>
+<input id="busca" placeholder="🔎 Buscar TAG ou equipamento" oninput="mostrar()">
+
+<input id="tag" placeholder="TAG - ex: P-101A">
+<input id="equip" placeholder="Equipamento - ex: Bomba centrífuga">
+<input id="area" placeholder="Área - ex: Utilidades">
+<button onclick="adicionar()">+ Adicionar TAG</button>
+
+<div id="lista"></div>
+</main>
 <script>
-if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js');}
+let tags=JSON.parse(localStorage.getItem('tags')||'[]');
+if(tags.length==0){
+ tags=[
+  {tag:'P-101A',equip:'Bomba centrífuga',area:'Utilidades'},
+  {tag:'M-201',equip:'Motor elétrico',area:'Produção'},
+  {tag:'C-301',equip:'Compressor de ar',area:'Utilidades'}
+ ];
+ salvar();
+}
+function salvar(){localStorage.setItem('tags',JSON.stringify(tags))}
+function adicionar(){
+ let t=document.getElementById('tag').value.trim();
+ if(!t)return alert('Digite a TAG');
+ tags.unshift({
+  tag:t,
+  equip:document.getElementById('equip').value,
+  area:document.getElementById('area').value
+ });
+ salvar();mostrar();
+ document.getElementById('tag').value='';
+ document.getElementById('equip').value='';
+ document.getElementById('area').value='';
+}
+function apagar(i){
+ if(confirm('Apagar essa TAG?')){tags.splice(i,1);salvar();mostrar()}
+}
+function mostrar(){
+ let b=document.getElementById('busca').value.toLowerCase();
+ let html='';
+ tags.forEach((x,i)=>{
+  let texto=(x.tag+' '+x.equip+' '+x.area).toLowerCase();
+  if(texto.includes(b)){
+   html+=`<div class="card"><div>
+   <div class="tag">${x.tag}</div>
+   <div class="small">${x.equip}</div>
+   <div class="small">📍 ${x.area}</div>
+   </div><button class="del" onclick="apagar(${i})">Apagar</button></div>`;
+  }
+ });
+ document.getElementById('lista').innerHTML=html||'<p>Nenhuma TAG encontrada.</p>';
+}
+mostrar();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script>
 </body>
 </html>
