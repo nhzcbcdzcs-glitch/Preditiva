@@ -76,7 +76,7 @@ Depois lance Normal em todos os restantes pendentes da lista. Por fim, trate as 
 <script>
 let equipamentos=[],abas={},apontamentos={},fichas={},atual=null,abaAtual='prog',editandoAp=null;
 let modoFechamento=false,excecoes=new Set(),ultimoLote=null,soExcecoes=false;
-let fichaEquipId=null,fichaIdx=null,fichaFoto=null;
+let fichaEquipId=null,fichaIdx=null,fichaFoto=null,fichaFotoFalha=null;
 const RESPONSAVEL_PADRAO='Allan de Souza Scheiner';
 const JUSTIFICATIVAS=['Sem nível para operar','Equipamento desligado','Fora de operação','Manutenção — Nota SAP','Acesso indisponível','Condição insegura','Carregamento de carreta','Baixa eficiência'];
 const CATEGORIAS=['Medição','Operação — rodízio','Operação — equipamento desligado','Manutenção — Nota SAP','Preditiva — não coletado','Extra'];
@@ -311,28 +311,34 @@ async function salvarApontamento(){
 // ---------- FICHA DE MANUTENÇÃO ----------
 async function abrirFicha(apIdx){
  let ap=apIdx>=0?(apontamentos[atual.id]||[])[apIdx]:null;
- fichaIdx=null;
+ fichaIdx=null;fichaFotoFalha=null;
  mostrarTelaFicha({
   tag:atual.tag,desc:atual.desc,area:atual.area,
   data:ap?ap.data:new Date().toISOString().slice(0,10),
   responsavel:ap?ap.responsavel:RESPONSAVEL_PADRAO,
   situacao:ap?ap.situacao:'Não medido',
   justificativa:ap?ap.justificativa:'',categoria:ap?ap.categoria:'',
-  falha:ap?ap.obs:'',criticidade:'Média',recomendacao:'',notaSAP:''
+  falha:ap?ap.obs:'',criticidade:'Média',recomendacao:'',notaSAP:'',fotoFalha:null
  });
 }
 async function abrirFichaSalva(idx){
- fichaIdx=idx;mostrarTelaFicha({...fichas[atual.id][idx]});
+ fichaIdx=idx;fichaFotoFalha=fichas[atual.id][idx].fotoFalha||null;
+ mostrarTelaFicha({...fichas[atual.id][idx]});
 }
 async function mostrarTelaFicha(f){
  fichaEquipId=atual.id;
  fichaFoto=await ler('foto_'+atual.id)||await ler('foto_'+atual.tag+'_'+atual.area);
+ let fotoMostrada=fichaFotoFalha||fichaFoto;
  let t=document.getElementById('telaFicha');t.style.display='block';t.scrollTop=0;
  t.innerHTML=`<div class="caixa">
  <button onclick="document.getElementById('telaFicha').style.display='none'">← Voltar</button>
  <h2>📋 Ficha de manutenção</h2>
  <p class="small">Vem pré-preenchida, mas tudo é editável antes de gerar.</p>
- ${fichaFoto?`<img src="${fichaFoto}">`:''}
+ <div id="fotoFichaBox">${fotoMostrada?`<img src="${fotoMostrada}">
+  <p class="small">${fichaFotoFalha?'📸 Foto da falha':'Foto do equipamento (cadastro)'}</p>`:''}</div>
+ <label>📸 Foto da falha (tirar ou escolher agora)</label>
+ <input type="file" accept="image/*" onchange="escolherFotoFalha(this)">
+ ${fichaFotoFalha?'<button class="sec" onclick="removerFotoFalha()">Remover foto da falha</button>':''}
  <label>TAG</label><input id="fiTag" value="${esc(f.tag)}">
  <label>Equipamento</label><input id="fiDesc" value="${esc(f.desc)}">
  <label>Área</label><input id="fiArea" value="${esc(f.area)}">
@@ -356,6 +362,22 @@ async function mostrarTelaFicha(f){
  <div id="previaFicha"></div>
  </div>`;
 }
+function escolherFotoFalha(input){
+ let f=input.files[0];if(!f)return;
+ let img=new Image();img.onload=()=>{
+  let cv=document.createElement('canvas'),escala=Math.min(1,1000/img.width);
+  cv.width=img.width*escala;cv.height=img.height*escala;
+  cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+  fichaFotoFalha=cv.toDataURL('image/jpeg',.75);
+  document.getElementById('fotoFichaBox').innerHTML=
+   `<img src="${fichaFotoFalha}"><p class="small">📸 Foto da falha</p>`;
+ };img.src=URL.createObjectURL(f);
+}
+function removerFotoFalha(){
+ fichaFotoFalha=null;
+ document.getElementById('fotoFichaBox').innerHTML=fichaFoto?
+  `<img src="${fichaFoto}"><p class="small">Foto do equipamento (cadastro)</p>`:'';
+}
 function lerFicha(){
  return {tag:document.getElementById('fiTag').value.trim(),
   desc:document.getElementById('fiDesc').value.trim(),
@@ -368,13 +390,12 @@ function lerFicha(){
   falha:document.getElementById('fiFalha').value.trim(),
   criticidade:document.getElementById('fiCriticidade').value,
   recomendacao:document.getElementById('fiRecomendacao').value.trim(),
-  notaSAP:document.getElementById('fiNota').value.trim()};
+  notaSAP:document.getElementById('fiNota').value.trim(),
+  fotoFalha:fichaFotoFalha};
 }
 async function salvarFicha(){
- let f=lerFicha();fichas[fichaEquipId]=fichas[fichaEquipId]||[];
- if(fichaIdx!==null)fichas[fichaEquipId][fichaIdx]=f;
- else{fichas[fichaEquipId].push(f);fichaIdx=fichas[fichaEquipId].length-1}
- await persistir();alert('Ficha salva. Dá pra reabrir e editar depois.');
+ await salvarFichaSilencioso();
+ alert('Ficha salva. Dá pra reabrir e editar depois.');
 }
 async function excluirFicha(idx){if(!confirm('Excluir essa ficha?'))return;
  fichas[atual.id].splice(idx,1);await persistir();abrir(equipamentos.indexOf(atual))}
@@ -418,9 +439,9 @@ function quebrarTexto(ctx,texto,largura){
 async function gerarImagemFicha(){
  await salvarFichaSilencioso();
  let f=lerFicha(),W=900,margem=50,largura=W-margem*2;
- let cv=document.createElement('canvas');cv.width=W;cv.height=1400;
+ let cv=document.createElement('canvas');cv.width=W;cv.height=1600;
  let ctx=cv.getContext('2d');
- ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,1400);
+ ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,1600);
  ctx.fillStyle='#0b3d91';ctx.fillRect(0,0,W,110);
  ctx.fillStyle='#ffffff';ctx.font='bold 40px Arial';
  ctx.fillText('FICHA DE MANUTENÇÃO',margem,55);
@@ -445,18 +466,10 @@ async function gerarImagemFicha(){
  campo('Falha observada',f.falha);
  if(f.recomendacao)campo('Recomendação',f.recomendacao);
  campo('Nota SAP',f.notaSAP||'programar');
- let desenharFoto=()=>{
-  if(!fichaFoto){finalizar();return}
-  let img=new Image();
-  img.onload=()=>{
-   let alt=Math.min(420,largura*img.height/img.width);
-   ctx.drawImage(img,margem,y,largura,alt);y+=alt+20;finalizar();
-  };
-  img.onerror=finalizar;img.src=fichaFoto;
- };
+ let fotoUsada=fichaFotoFalha||fichaFoto;
  const finalizar=()=>{
   let corte=document.createElement('canvas');
-  corte.width=W;corte.height=Math.min(1400,y+30);
+  corte.width=W;corte.height=Math.min(1600,y+30);
   corte.getContext('2d').drawImage(cv,0,0);
   corte.toBlob(async blob=>{
    let url=URL.createObjectURL(blob);
@@ -475,7 +488,15 @@ async function gerarImagemFicha(){
    document.getElementById('previaFicha').scrollIntoView({behavior:'smooth'});
   },'image/png');
  };
- desenharFoto();
+ if(!fotoUsada){finalizar();return}
+ let img=new Image();
+ img.onload=()=>{
+  ctx.fillStyle='#0b3d91';ctx.font='bold 28px Arial';
+  ctx.fillText(fichaFotoFalha?'Foto da falha':'Foto do equipamento',margem,y);y+=16;
+  let alt=Math.min(460,largura*img.height/img.width);
+  ctx.drawImage(img,margem,y,largura,alt);y+=alt+20;finalizar();
+ };
+ img.onerror=finalizar;img.src=fotoUsada;
 }
 // ---------- EXPORTAÇÃO ----------
 function baixar(blob,nome){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
