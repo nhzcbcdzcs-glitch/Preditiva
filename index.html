@@ -5,29 +5,49 @@
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <style>
 body{font-family:Arial;margin:0;background:#eef2f7}header{background:#0b3d91;color:#fff;padding:16px}
-h1{margin:0;font-size:21px}main{padding:12px;max-width:650px;margin:auto}
-input,select{width:100%;padding:12px;margin:5px 0;border:1px solid #bbb;border-radius:10px;font-size:16px;box-sizing:border-box;background:#fff}
-button{width:100%;padding:13px;background:#0b3d91;color:#fff;border:0;border-radius:10px;font-size:16px;font-weight:bold;margin:5px 0}
-.card{background:#fff;padding:13px;margin:9px 0;border-radius:12px}.tag{font-weight:bold;font-size:18px;color:#0b3d91}
-.small{color:#444;font-size:14px;margin-top:3px}.badge{display:inline-block;padding:3px 8px;border-radius:20px;background:#ffe082;font-size:12px;font-weight:bold;margin-top:6px}
-.hib{background:#ef9a9a}.ches{background:#a5d6a7}
+h1{margin:0;font-size:21px}main{padding:12px;max-width:1200px;margin:auto}
+input,select,textarea{width:100%;padding:12px;margin:5px 0;border:1px solid #bbb;border-radius:10px;font-size:16px;box-sizing:border-box;background:#fff;font-family:Arial}
+button{width:100%;padding:13px;background:#0b3d91;color:#fff;border:0;border-radius:10px;font-size:16px;font-weight:bold;margin:5px 0;cursor:pointer}
+button.sec{background:#fff;color:#0b3d91;border:2px solid #0b3d91}
+.botoes{display:grid;grid-template-columns:1fr;gap:4px}
+#lista{display:grid;grid-template-columns:1fr;gap:9px;margin-top:9px}
+.card{background:#fff;padding:13px;border-radius:12px;cursor:pointer}.tag{font-weight:bold;font-size:18px;color:#0b3d91}
+.small{color:#444;font-size:14px;margin-top:3px}.badge{display:inline-block;padding:3px 8px;border-radius:20px;background:#ffe082;font-size:12px;font-weight:bold;margin-top:6px;margin-right:4px}
+.hib{background:#ef9a9a}.ches{background:#a5d6a7}.feito{background:#90caf9}
 #detalhe{position:fixed;inset:0;background:#fff;overflow:auto;padding:16px;display:none;z-index:9}
+#detalhe .caixa{max-width:800px;margin:auto}
 img{width:100%;border-radius:12px;margin:10px 0}.linha{border-bottom:1px solid #ddd;padding:9px 0;font-size:14px;word-break:break-word}
+label{font-size:14px;font-weight:bold;color:#333}
+@media(min-width:700px){
+ #lista{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+ .botoes{grid-template-columns:repeat(2,1fr)}
+ .filtros{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px}
+}
 </style></head><body>
 <header><h1>Preditiva Unipar</h1><div id="total">Importe a planilha pra começar</div></header>
 <main>
 <input type="file" id="arquivo" accept=".xlsx,.xls">
+<div class="botoes">
 <button onclick="importar()">📥 Importar Excel</button>
+<button class="sec" onclick="exportarExcel()">📤 Exportar Excel com apontamentos</button>
+<button class="sec" onclick="exportarBackup()">💾 Exportar backup (celular ⇄ Windows)</button>
+<button class="sec" onclick="document.getElementById('arqBackup').click()">♻️ Importar backup</button>
+</div>
+<input type="file" id="arqBackup" accept=".json" style="display:none" onchange="importarBackup(this)">
+<div class="filtros">
 <input id="busca" placeholder="🔎 Buscar TAG, equipamento ou área" oninput="mostrar()">
 <select id="fArea" onchange="mostrar()"><option value="">Todas as áreas</option></select>
 <select id="fClass" onchange="mostrar()">
 <option value="">Todas as classificações</option><option>Hibernado</option><option>Chesterton</option><option>Combustão</option><option value="SEM">Sem classificação</option>
 </select>
+</div>
 <div id="lista"></div>
 </main>
 <div id="detalhe"></div>
 <script>
-let equipamentos=[],abas={},atual=null;
+let equipamentos=[],abas={},apontamentos={},atual=null;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const chave=x=>x.tag+'|'+x.area;
 function db(){return new Promise((res,rej)=>{let r=indexedDB.open('preditiva',1);
 r.onupgradeneeded=()=>r.result.createObjectStore('kv');
 r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
@@ -47,17 +67,20 @@ async function importar(){
 }
 function montarAreas(){
  let areas=[...new Set(equipamentos.map(x=>x.area))].sort();
- document.getElementById('fArea').innerHTML='<option value="">Todas as áreas</option>'+areas.map(a=>`<option>${a}</option>`).join('');
+ document.getElementById('fArea').innerHTML='<option value="">Todas as áreas</option>'+areas.map(a=>`<option>${esc(a)}</option>`).join('');
 }
 function mostrar(){
  let b=document.getElementById('busca').value.toLowerCase(),a=document.getElementById('fArea').value,c=document.getElementById('fClass').value;
  let lista=equipamentos.filter(x=>(x.tag+' '+x.desc+' '+x.area).toLowerCase().includes(b)&&(!a||x.area==a)&&(!c||(c=='SEM'?!x.class:x.class==c)));
- document.getElementById('total').textContent=lista.length+' de '+equipamentos.length+' equipamentos';
- document.getElementById('lista').innerHTML=lista.slice(0,200).map(x=>{
+ let feitos=equipamentos.filter(x=>(apontamentos[chave(x)]||[]).length).length;
+ document.getElementById('total').textContent=lista.length+' de '+equipamentos.length+' equipamentos • '+feitos+' com apontamento';
+ document.getElementById('lista').innerHTML=lista.slice(0,300).map(x=>{
   let i=equipamentos.indexOf(x),cls=x.class=='Hibernado'?'hib':x.class=='Chesterton'?'ches':'';
-  return `<div class="card" onclick="abrir(${i})"><div class="tag">${x.tag}</div>
-  <div class="small">${x.desc}</div><div class="small">📍 ${x.area} • Rodízio: ${x.rodizio||'-'}</div>
-  ${x.class?`<span class="badge ${cls}">${x.class}</span>`:''}</div>`}).join('')+(lista.length>200?'<p>Mostrando 200. Use a busca ou filtro.</p>':'');
+  let n=(apontamentos[chave(x)]||[]).length;
+  return `<div class="card" onclick="abrir(${i})"><div class="tag">${esc(x.tag)}</div>
+  <div class="small">${esc(x.desc)}</div><div class="small">📍 ${esc(x.area)} • Rodízio: ${esc(x.rodizio||'-')}</div>
+  ${x.class?`<span class="badge ${cls}">${esc(x.class)}</span>`:''}
+  ${n?`<span class="badge feito">✔ ${n} apontamento${n>1?'s':''}</span>`:''}</div>`}).join('')+(lista.length>300?'<p>Mostrando 300. Use a busca ou filtro.</p>':'');
 }
 async function abrir(i){
  atual=equipamentos[i];let foto=await ler('foto_'+atual.tag+'_'+atual.area);
@@ -66,19 +89,66 @@ async function abrir(i){
   if(nome=='EQUIPAMENTOS')return;
   abas[nome].forEach(r=>{
    if(r.some(v=>String(v).trim()==atual.tag))
-    historico+=`<div class="linha"><b>${nome}</b><br>${r.filter(v=>v!=='').join(' • ')}</div>`;
+    historico+=`<div class="linha"><b>${esc(nome)}</b><br>${r.filter(v=>v!=='').map(esc).join(' • ')}</div>`;
   });
  });
- let d=document.getElementById('detalhe');d.style.display='block';
- d.innerHTML=`<button onclick="document.getElementById('detalhe').style.display='none'">← Voltar</button>
- <h2>${atual.tag}</h2>
+ let listaAp=(apontamentos[chave(atual)]||[]).slice().reverse().map(ap=>
+  `<div class="linha"><b>${esc(ap.data)}</b> • ${esc(ap.tipo)} • ${esc(ap.situacao)}<br>${esc(ap.obs)}${ap.responsavel?'<br>Responsável: '+esc(ap.responsavel):''}</div>`).join('');
+ let hoje=new Date().toISOString().slice(0,10);
+ let d=document.getElementById('detalhe');d.style.display='block';d.scrollTop=0;
+ d.innerHTML=`<div class="caixa"><button onclick="document.getElementById('detalhe').style.display='none';mostrar()">← Voltar</button>
+ <h2>${esc(atual.tag)}</h2>
  ${foto?`<img src="${foto}">`:''}
- <div class="linha"><b>Equipamento:</b> ${atual.desc}</div>
- <div class="linha"><b>Área:</b> ${atual.area}</div>
- <div class="linha"><b>Rodízio:</b> ${atual.rodizio||'-'}</div>
- <div class="linha"><b>Classificação:</b> ${atual.class||'Sem classificação'}</div>
+ <div class="linha"><b>Equipamento:</b> ${esc(atual.desc)}</div>
+ <div class="linha"><b>Área:</b> ${esc(atual.area)}</div>
+ <div class="linha"><b>Rodízio:</b> ${esc(atual.rodizio||'-')}</div>
+ <div class="linha"><b>Classificação:</b> ${esc(atual.class||'Sem classificação')}</div>
+ <label>Foto do equipamento</label>
  <input type="file" accept="image/*" onchange="salvarFoto(this)">
- <h3>Dados nas outras abas</h3>${historico||'<p>Nada encontrado nas outras abas.</p>'}`;
+ <h3>Novo apontamento</h3>
+ <label>Data</label><input type="date" id="apData" value="${hoje}">
+ <label>Tipo</label><select id="apTipo"><option>Vibração</option><option>Temperatura</option><option>Inspeção visual</option><option>Lubrificação</option><option>Outro</option></select>
+ <label>Situação</label><select id="apSituacao"><option>Normal</option><option>Atenção</option><option>Crítico</option><option>Parado</option><option>Não acessado</option></select>
+ <label>Responsável</label><input id="apResp" placeholder="Seu nome">
+ <label>Observação</label><textarea id="apObs" rows="3" placeholder="O que você viu no equipamento"></textarea>
+ <button onclick="salvarApontamento()">✔ Salvar apontamento</button>
+ <h3>Apontamentos salvos</h3>${listaAp||'<p>Nenhum ainda.</p>'}
+ <h3>Dados nas outras abas</h3>${historico||'<p>Nada encontrado nas outras abas.</p>'}</div>`;
+}
+async function salvarApontamento(){
+ let ap={data:document.getElementById('apData').value,tipo:document.getElementById('apTipo').value,
+ situacao:document.getElementById('apSituacao').value,responsavel:document.getElementById('apResp').value.trim(),
+ obs:document.getElementById('apObs').value.trim(),tag:atual.tag,area:atual.area,desc:atual.desc};
+ if(!ap.data)return alert('Informe a data');
+ let k=chave(atual);apontamentos[k]=apontamentos[k]||[];apontamentos[k].push(ap);
+ await salvar('apontamentos',apontamentos);alert('Apontamento salvo offline');
+ abrir(equipamentos.indexOf(atual));
+}
+function baixar(blob,nome){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+function exportarExcel(){
+ if(!equipamentos.length)return alert('Importe a planilha primeiro');
+ let wb=XLSX.utils.book_new();
+ Object.keys(abas).forEach(n=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(abas[n]),n.slice(0,31)));
+ let linhas=[['Data','TAG','Área','Equipamento','Tipo','Situação','Responsável','Observação']];
+ Object.values(apontamentos).flat().sort((a,b)=>a.data<b.data?-1:1)
+  .forEach(ap=>linhas.push([ap.data,ap.tag,ap.area,ap.desc,ap.tipo,ap.situacao,ap.responsavel,ap.obs]));
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(linhas),'APONTAMENTOS_APP');
+ XLSX.writeFile(wb,'Preditiva_com_apontamentos.xlsx');
+}
+function exportarBackup(){
+ let dados={versao:2,equipamentos,abas,apontamentos};
+ baixar(new Blob([JSON.stringify(dados)],{type:'application/json'}),'backup-preditiva.json');
+}
+async function importarBackup(input){
+ let f=input.files[0];if(!f)return;
+ try{
+  let dados=JSON.parse(await f.text());
+  if(!dados.equipamentos)throw 0;
+  equipamentos=dados.equipamentos;abas=dados.abas||{};apontamentos=dados.apontamentos||{};
+  await salvar('equipamentos',equipamentos);await salvar('abas',abas);await salvar('apontamentos',apontamentos);
+  montarAreas();mostrar();alert('Backup importado: '+equipamentos.length+' equipamentos');
+ }catch(e){alert('Arquivo de backup inválido')}
+ input.value='';
 }
 function salvarFoto(input){
  let f=input.files[0];if(!f)return;
@@ -90,6 +160,6 @@ function salvarFoto(input){
   alert('Foto salva offline');abrir(equipamentos.indexOf(atual));
  };img.src=URL.createObjectURL(f);
 }
-(async()=>{equipamentos=await ler('equipamentos')||[];abas=await ler('abas')||{};montarAreas();mostrar()})();
+(async()=>{equipamentos=await ler('equipamentos')||[];abas=await ler('abas')||{};apontamentos=await ler('apontamentos')||{};montarAreas();mostrar()})();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
