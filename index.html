@@ -3,17 +3,25 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Preditiva Unipar</title><link rel="manifest" href="manifest.json">
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
 body{font-family:Arial;margin:0;background:#eef2f7}header{background:#0b3d91;color:#fff;padding:16px}
 h1{margin:0;font-size:21px}main{padding:12px;max-width:1200px;margin:auto}
 input,select,textarea{width:100%;padding:12px;margin:5px 0;border:1px solid #bbb;border-radius:10px;font-size:16px;box-sizing:border-box;background:#fff;font-family:Arial}
 button{width:100%;padding:13px;background:#0b3d91;color:#fff;border:0;border-radius:10px;font-size:16px;font-weight:bold;margin:5px 0;cursor:pointer}
 button.sec{background:#fff;color:#0b3d91;border:2px solid #0b3d91}
+button.perigo{background:#c62828}button.cinza{background:#616161}button.laranja{background:#ef6c00}
+button.mini{width:auto;padding:8px 14px;font-size:14px;margin-right:6px}
 .botoes{display:grid;grid-template-columns:1fr;gap:4px}
+.abas{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
+.abas button{background:#fff;color:#0b3d91;border:2px solid #0b3d91}
+.abas button.ativa{background:#0b3d91;color:#fff}
 #lista{display:grid;grid-template-columns:1fr;gap:9px;margin-top:9px}
 .card{background:#fff;padding:13px;border-radius:12px;cursor:pointer}.tag{font-weight:bold;font-size:18px;color:#0b3d91}
+.card.hibernado{background:#e0e0e0;opacity:.75}.card.hibernado .tag{color:#616161}
+.card.duplicado{border:3px solid #ef6c00}
 .small{color:#444;font-size:14px;margin-top:3px}.badge{display:inline-block;padding:3px 8px;border-radius:20px;background:#ffe082;font-size:12px;font-weight:bold;margin-top:6px;margin-right:4px}
-.hib{background:#ef9a9a}.ches{background:#a5d6a7}.feito{background:#90caf9}
+.hib{background:#bdbdbd}.ches{background:#a5d6a7}.feito{background:#90caf9}.dup{background:#ffcc80}
 #detalhe{position:fixed;inset:0;background:#fff;overflow:auto;padding:16px;display:none;z-index:9}
 #detalhe .caixa{max-width:800px;margin:auto}
 img{width:100%;border-radius:12px;margin:10px 0}.linha{border-bottom:1px solid #ddd;padding:9px 0;font-size:14px;word-break:break-word}
@@ -28,12 +36,17 @@ label{font-size:14px;font-weight:bold;color:#333}
 <main>
 <input type="file" id="arquivo" accept=".xlsx,.xls">
 <div class="botoes">
-<button onclick="importar()">📥 Importar Excel</button>
-<button class="sec" onclick="exportarExcel()">📤 Exportar Excel com apontamentos</button>
+<button onclick="importar()">📥 Importar planilha gerencial</button>
+<button class="sec" onclick="exportarExcel()">📤 Exportar gerencial atualizada</button>
 <button class="sec" onclick="exportarBackup()">💾 Exportar backup (celular ⇄ Windows)</button>
 <button class="sec" onclick="document.getElementById('arqBackup').click()">♻️ Importar backup</button>
 </div>
 <input type="file" id="arqBackup" accept=".json" style="display:none" onchange="importarBackup(this)">
+<div class="abas">
+<button id="abaProg" class="ativa" onclick="trocarAba('prog')">📋 Programação do mês</button>
+<button id="abaGeral" onclick="trocarAba('geral')">🗂️ Gerencial (todos)</button>
+<button id="abaPend" onclick="trocarAba('pend')">⚠️ Pendências</button>
+</div>
 <div class="filtros">
 <input id="busca" placeholder="🔎 Buscar TAG, equipamento ou área" oninput="mostrar()">
 <select id="fArea" onchange="mostrar()"><option value="">Todas as áreas</option></select>
@@ -45,45 +58,87 @@ label{font-size:14px;font-weight:bold;color:#333}
 </main>
 <div id="detalhe"></div>
 <script>
-let equipamentos=[],abas={},apontamentos={},atual=null;
+let equipamentos=[],abas={},apontamentos={},atual=null,abaAtual='prog',editandoAp=null;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const chave=x=>x.tag+'|'+x.area;
+const chave=x=>x.id;
 function db(){return new Promise((res,rej)=>{let r=indexedDB.open('preditiva',1);
 r.onupgradeneeded=()=>r.result.createObjectStore('kv');
 r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 async function salvar(k,v){let d=await db();d.transaction('kv','readwrite').objectStore('kv').put(v,k)}
 async function ler(k){let d=await db();return new Promise(res=>{let q=d.transaction('kv').objectStore('kv').get(k);
 q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})}
+function preparar(){
+ equipamentos.forEach((x,i)=>{x.id=x.id||('eq'+i);x.linhaPlanilha=x.linhaPlanilha||(i+2);
+  if(!x.rodizio)x.rodizio='PI';x.class=x.class||''});
+ // migra apontamentos antigos (chave tag|area) pra chave por equipamento
+ equipamentos.forEach(x=>{let antiga=x.tag+'|'+x.area;
+  if(apontamentos[antiga]&&!apontamentos[x.id]){apontamentos[x.id]=apontamentos[antiga];delete apontamentos[antiga]}});
+}
+function tagsDuplicadas(){
+ let cont={};equipamentos.forEach(x=>cont[x.tag]=(cont[x.tag]||0)+1);
+ return new Set(Object.keys(cont).filter(t=>cont[t]>1));
+}
+function noMes(x){
+ if(x.class=='Hibernado')return false;
+ let r=String(x.rodizio||'PI').toUpperCase(),mes=new Date().getMonth()+1;
+ if(r.includes('PI')||r=='P I')return true;
+ if(r=='P')return mes%2==0;
+ if(r=='I')return mes%2==1;
+ return true;
+}
+function feitoNoMes(x){
+ let agora=new Date(),prefixo=agora.getFullYear()+'-'+String(agora.getMonth()+1).padStart(2,'0');
+ return (apontamentos[chave(x)]||[]).some(ap=>String(ap.data).startsWith(prefixo));
+}
 async function importar(){
  let f=document.getElementById('arquivo').files[0];
  if(!f)return alert('Selecione a planilha primeiro');
- let wb=XLSX.read(await f.arrayBuffer());
+ let buf=await f.arrayBuffer();
+ let wb=XLSX.read(buf);
  abas={};
  wb.SheetNames.forEach(n=>abas[n]=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''}));
  let linhas=abas['EQUIPAMENTOS']||[];
- equipamentos=linhas.slice(1).filter(r=>r[2]).map(r=>({area:r[0],desc:r[1],tag:String(r[2]).trim(),rodizio:r[3],class:r[4]||''}));
+ equipamentos=linhas.map((r,i)=>({r,i})).slice(1).filter(o=>o.r[2])
+  .map(o=>({id:'eq'+o.i,linhaPlanilha:o.i+1,area:o.r[0],desc:o.r[1],tag:String(o.r[2]).trim(),rodizio:o.r[3]||'PI',class:o.r[4]||''}));
  await salvar('equipamentos',equipamentos);await salvar('abas',abas);
- montarAreas();mostrar();alert(equipamentos.length+' equipamentos importados');
+ await salvar('modeloXlsx',buf);
+ montarAreas();mostrar();alert(equipamentos.length+' equipamentos importados e modelo guardado');
 }
 function montarAreas(){
  let areas=[...new Set(equipamentos.map(x=>x.area))].sort();
  document.getElementById('fArea').innerHTML='<option value="">Todas as áreas</option>'+areas.map(a=>`<option>${esc(a)}</option>`).join('');
 }
+function trocarAba(a){abaAtual=a;
+ ['Prog','Geral','Pend'].forEach(n=>document.getElementById('aba'+n).classList.remove('ativa'));
+ document.getElementById('aba'+(a=='prog'?'Prog':a=='geral'?'Geral':'Pend')).classList.add('ativa');
+ mostrar();
+}
 function mostrar(){
  let b=document.getElementById('busca').value.toLowerCase(),a=document.getElementById('fArea').value,c=document.getElementById('fClass').value;
- let lista=equipamentos.filter(x=>(x.tag+' '+x.desc+' '+x.area).toLowerCase().includes(b)&&(!a||x.area==a)&&(!c||(c=='SEM'?!x.class:x.class==c)));
- let feitos=equipamentos.filter(x=>(apontamentos[chave(x)]||[]).length).length;
- document.getElementById('total').textContent=lista.length+' de '+equipamentos.length+' equipamentos • '+feitos+' com apontamento';
+ let dups=tagsDuplicadas();
+ let base=equipamentos;
+ if(abaAtual=='prog')base=base.filter(noMes);
+ if(abaAtual=='pend')base=base.filter(x=>dups.has(x.tag));
+ let lista=base.filter(x=>(x.tag+' '+x.desc+' '+x.area).toLowerCase().includes(b)&&(!a||x.area==a)&&(!c||(c=='SEM'?!x.class:x.class==c)));
+ let hib=equipamentos.filter(x=>x.class=='Hibernado').length;
+ let prog=equipamentos.filter(noMes),feitos=prog.filter(feitoNoMes).length;
+ document.getElementById('total').textContent=
+  'Base '+equipamentos.length+' • Ativos '+(equipamentos.length-hib)+' • 🌙 Hibernados '+hib+
+  ' • Mês: '+feitos+'/'+prog.length+' feitos • Pendentes '+(prog.length-feitos);
  document.getElementById('lista').innerHTML=lista.slice(0,300).map(x=>{
   let i=equipamentos.indexOf(x),cls=x.class=='Hibernado'?'hib':x.class=='Chesterton'?'ches':'';
-  let n=(apontamentos[chave(x)]||[]).length;
-  return `<div class="card" onclick="abrir(${i})"><div class="tag">${esc(x.tag)}</div>
-  <div class="small">${esc(x.desc)}</div><div class="small">📍 ${esc(x.area)} • Rodízio: ${esc(x.rodizio||'-')}</div>
-  ${x.class?`<span class="badge ${cls}">${esc(x.class)}</span>`:''}
-  ${n?`<span class="badge feito">✔ ${n} apontamento${n>1?'s':''}</span>`:''}</div>`}).join('')+(lista.length>300?'<p>Mostrando 300. Use a busca ou filtro.</p>':'');
+  let n=(apontamentos[chave(x)]||[]).length,dup=dups.has(x.tag);
+  return `<div class="card ${x.class=='Hibernado'?'hibernado':''} ${dup?'duplicado':''}" onclick="abrir(${i})"><div class="tag">${esc(x.tag)}</div>
+  <div class="small">${esc(x.desc)}</div><div class="small">📍 ${esc(x.area)} • Rodízio: ${esc(x.rodizio)}</div>
+  ${x.class?`<span class="badge ${cls}">${x.class=='Hibernado'?'🌙 ':''}${esc(x.class)}</span>`:''}
+  ${dup?'<span class="badge dup">⚠ TAG duplicada</span>':''}
+  ${feitoNoMes(x)?'<span class="badge feito">✔ feito no mês</span>':(n?`<span class="badge feito">✔ ${n} apontamento${n>1?'s':''}</span>`:'')}</div>`}).join('')
+  +(lista.length>300?'<p>Mostrando 300. Use a busca ou filtro.</p>':'')
+  +(abaAtual=='pend'&&!lista.length?'<p>🎉 Nenhuma duplicidade pendente.</p>':'');
 }
 async function abrir(i){
- atual=equipamentos[i];let foto=await ler('foto_'+atual.tag+'_'+atual.area);
+ atual=equipamentos[i];editandoAp=null;
+ let foto=await ler('foto_'+atual.id)||await ler('foto_'+atual.tag+'_'+atual.area);
  let historico='';
  Object.keys(abas).forEach(nome=>{
   if(nome=='EQUIPAMENTOS')return;
@@ -92,51 +147,141 @@ async function abrir(i){
     historico+=`<div class="linha"><b>${esc(nome)}</b><br>${r.filter(v=>v!=='').map(esc).join(' • ')}</div>`;
   });
  });
- let listaAp=(apontamentos[chave(atual)]||[]).slice().reverse().map(ap=>
-  `<div class="linha"><b>${esc(ap.data)}</b> • ${esc(ap.tipo)} • ${esc(ap.situacao)}<br>${esc(ap.obs)}${ap.responsavel?'<br>Responsável: '+esc(ap.responsavel):''}</div>`).join('');
+ let listaAp=(apontamentos[chave(atual)]||[]).map((ap,idx)=>({ap,idx})).reverse().map(o=>
+  `<div class="linha"><b>${esc(o.ap.data)}</b> • ${esc(o.ap.tipo)} • ${esc(o.ap.situacao)}<br>${esc(o.ap.obs)}${o.ap.responsavel?'<br>Responsável: '+esc(o.ap.responsavel):''}
+   <br><button class="mini sec" onclick="editarAp(${o.idx})">✏️ Editar</button>
+   <button class="mini perigo" onclick="excluirAp(${o.idx})">🗑️ Excluir</button></div>`).join('');
  let hoje=new Date().toISOString().slice(0,10);
  let d=document.getElementById('detalhe');d.style.display='block';d.scrollTop=0;
  d.innerHTML=`<div class="caixa"><button onclick="document.getElementById('detalhe').style.display='none';mostrar()">← Voltar</button>
- <h2>${esc(atual.tag)}</h2>
+ <h2>${esc(atual.tag)} ${atual.class=='Hibernado'?'🌙':''}</h2>
  ${foto?`<img src="${foto}">`:''}
- <div class="linha"><b>Equipamento:</b> ${esc(atual.desc)}</div>
- <div class="linha"><b>Área:</b> ${esc(atual.area)}</div>
- <div class="linha"><b>Rodízio:</b> ${esc(atual.rodizio||'-')}</div>
- <div class="linha"><b>Classificação:</b> ${esc(atual.class||'Sem classificação')}</div>
+ <h3>Cadastro (editável)</h3>
+ <label>TAG</label><input id="cadTag" value="${esc(atual.tag)}">
+ <label>Equipamento</label><input id="cadDesc" value="${esc(atual.desc)}">
+ <label>Área</label><input id="cadArea" value="${esc(atual.area)}">
+ <label>Rodízio</label><select id="cadRodizio">
+   ${['P','I','PI'].map(r=>`<option ${atual.rodizio==r?'selected':''}>${r}</option>`).join('')}</select>
+ <label>Classificação</label><select id="cadClass">
+   <option value="" ${!atual.class?'selected':''}>Sem classificação</option>
+   ${['Chesterton','Combustão','Hibernado'].map(r=>`<option ${atual.class==r?'selected':''}>${r}</option>`).join('')}</select>
+ <button class="sec" onclick="salvarCadastro()">💾 Salvar cadastro</button>
+ ${atual.class=='Hibernado'
+   ?'<button onclick="deshibernar()">☀️ Deshibernar equipamento</button>'
+   :'<button class="cinza" onclick="hibernar()">🌙 Hibernar equipamento</button>'}
  <label>Foto do equipamento</label>
  <input type="file" accept="image/*" onchange="salvarFoto(this)">
- <h3>Novo apontamento</h3>
- <label>Data</label><input type="date" id="apData" value="${hoje}">
+ <h3 id="tituloAp">Novo apontamento</h3>
+ <label>Data (pode ser retroativa)</label><input type="date" id="apData" value="${hoje}">
  <label>Tipo</label><select id="apTipo"><option>Vibração</option><option>Temperatura</option><option>Inspeção visual</option><option>Lubrificação</option><option>Outro</option></select>
  <label>Situação</label><select id="apSituacao"><option>Normal</option><option>Atenção</option><option>Crítico</option><option>Parado</option><option>Não acessado</option></select>
  <label>Responsável</label><input id="apResp" placeholder="Seu nome">
  <label>Observação</label><textarea id="apObs" rows="3" placeholder="O que você viu no equipamento"></textarea>
- <button onclick="salvarApontamento()">✔ Salvar apontamento</button>
+ <button id="btnAp" onclick="salvarApontamento()">✔ Salvar apontamento</button>
  <h3>Apontamentos salvos</h3>${listaAp||'<p>Nenhum ainda.</p>'}
  <h3>Dados nas outras abas</h3>${historico||'<p>Nada encontrado nas outras abas.</p>'}</div>`;
+}
+async function persistir(){await salvar('equipamentos',equipamentos);await salvar('apontamentos',apontamentos)}
+async function salvarCadastro(){
+ atual.tag=document.getElementById('cadTag').value.trim();
+ atual.desc=document.getElementById('cadDesc').value.trim();
+ atual.area=document.getElementById('cadArea').value.trim();
+ atual.rodizio=document.getElementById('cadRodizio').value;
+ atual.class=document.getElementById('cadClass').value;
+ await persistir();alert('Cadastro atualizado');abrir(equipamentos.indexOf(atual));
+}
+async function hibernar(){
+ if(!confirm('Hibernar '+atual.tag+'? Ele sai da programação do mês.'))return;
+ atual.class='Hibernado';await persistir();abrir(equipamentos.indexOf(atual));
+}
+async function deshibernar(){
+ let r=prompt('Volta como o quê? Digite: 1 = Sem classificação, 2 = Chesterton, 3 = Combustão','1');
+ if(r===null)return;
+ atual.class=r=='2'?'Chesterton':r=='3'?'Combustão':'';
+ await persistir();abrir(equipamentos.indexOf(atual));
+}
+function editarAp(idx){
+ let ap=apontamentos[chave(atual)][idx];editandoAp=idx;
+ document.getElementById('tituloAp').textContent='✏️ Editando apontamento';
+ document.getElementById('apData').value=ap.data;
+ document.getElementById('apTipo').value=ap.tipo;
+ document.getElementById('apSituacao').value=ap.situacao;
+ document.getElementById('apResp').value=ap.responsavel||'';
+ document.getElementById('apObs').value=ap.obs||'';
+ document.getElementById('btnAp').textContent='✔ Salvar correção';
+ document.getElementById('tituloAp').scrollIntoView({behavior:'smooth'});
+}
+async function excluirAp(idx){
+ if(!confirm('Excluir esse apontamento?'))return;
+ apontamentos[chave(atual)].splice(idx,1);
+ await persistir();abrir(equipamentos.indexOf(atual));
 }
 async function salvarApontamento(){
  let ap={data:document.getElementById('apData').value,tipo:document.getElementById('apTipo').value,
  situacao:document.getElementById('apSituacao').value,responsavel:document.getElementById('apResp').value.trim(),
  obs:document.getElementById('apObs').value.trim(),tag:atual.tag,area:atual.area,desc:atual.desc};
  if(!ap.data)return alert('Informe a data');
- let k=chave(atual);apontamentos[k]=apontamentos[k]||[];apontamentos[k].push(ap);
- await salvar('apontamentos',apontamentos);alert('Apontamento salvo offline');
+ let k=chave(atual);apontamentos[k]=apontamentos[k]||[];
+ if(editandoAp!==null)apontamentos[k][editandoAp]=ap;else apontamentos[k].push(ap);
+ await persistir();alert(editandoAp!==null?'Apontamento corrigido':'Apontamento salvo offline');
  abrir(equipamentos.indexOf(atual));
 }
 function baixar(blob,nome){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
-function exportarExcel(){
- if(!equipamentos.length)return alert('Importe a planilha primeiro');
- let wb=XLSX.utils.book_new();
- Object.keys(abas).forEach(n=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(abas[n]),n.slice(0,31)));
- let linhas=[['Data','TAG','Área','Equipamento','Tipo','Situação','Responsável','Observação']];
- Object.values(apontamentos).flat().sort((a,b)=>a.data<b.data?-1:1)
-  .forEach(ap=>linhas.push([ap.data,ap.tag,ap.area,ap.desc,ap.tipo,ap.situacao,ap.responsavel,ap.obs]));
- XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(linhas),'APONTAMENTOS_APP');
- XLSX.writeFile(wb,'Preditiva_com_apontamentos.xlsx');
+async function exportarExcel(){
+ let modelo=await ler('modeloXlsx');
+ if(!modelo)return alert('Importe a planilha gerencial uma vez nessa versão, pra guardar o modelo');
+ try{
+  let zip=await JSZip.loadAsync(modelo);
+  let wbXml=await zip.file('xl/workbook.xml').async('string');
+  let relsXml=await zip.file('xl/_rels/workbook.xml.rels').async('string');
+  let doc=new DOMParser().parseFromString(wbXml,'text/xml');
+  let rels=new DOMParser().parseFromString(relsXml,'text/xml');
+  let alvo=null;
+  doc.querySelectorAll('sheet').forEach(s=>{
+   if(s.getAttribute('name')=='EQUIPAMENTOS'){
+    let rid=s.getAttribute('r:id');
+    rels.querySelectorAll('Relationship').forEach(r=>{
+     if(r.getAttribute('Id')==rid)alvo=r.getAttribute('Target')});
+   }});
+  if(!alvo)throw new Error('aba EQUIPAMENTOS não encontrada');
+  let caminho=alvo.startsWith('/')?alvo.slice(1):('xl/'+alvo.replace(/^\.\//,''));
+  let sheetXml=await zip.file(caminho).async('string');
+  let sd=new DOMParser().parseFromString(sheetXml,'text/xml');
+  const NS=sd.documentElement.namespaceURI;
+  function celula(ref,valor){
+   let c=null;
+   sd.querySelectorAll('c').forEach(el=>{if(el.getAttribute('r')==ref)c=el});
+   if(!c){
+    let numLinha=ref.replace(/\D/g,''),linha=null;
+    sd.querySelectorAll('row').forEach(r=>{if(r.getAttribute('r')==numLinha)linha=r});
+    if(!linha)return;
+    c=sd.createElementNS(NS,'c');c.setAttribute('r',ref);linha.appendChild(c);
+   }
+   c.removeAttribute('t');
+   while(c.firstChild)c.removeChild(c.firstChild);
+   if(valor!==''&&valor!=null){
+    c.setAttribute('t','inlineStr');
+    let is=sd.createElementNS(NS,'is'),t=sd.createElementNS(NS,'t');
+    t.textContent=String(valor);is.appendChild(t);c.appendChild(is);
+   }
+  }
+  equipamentos.forEach(x=>{
+   let l=x.linhaPlanilha;
+   celula('A'+l,x.area);celula('B'+l,x.desc);celula('C'+l,x.tag);
+   celula('D'+l,x.rodizio);celula('E'+l,x.class);
+  });
+  zip.file(caminho,new XMLSerializer().serializeToString(sd));
+  // força o Excel a recalcular fórmulas e gráfico ao abrir
+  let calc=doc.querySelector('calcPr');
+  if(!calc){calc=doc.createElementNS(doc.documentElement.namespaceURI,'calcPr');doc.documentElement.appendChild(calc)}
+  calc.setAttribute('fullCalcOnLoad','1');
+  zip.file('xl/workbook.xml',new XMLSerializer().serializeToString(doc));
+  let blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  baixar(blob,'Preditiva_Gerencial_atualizada.xlsx');
+ }catch(e){alert('Erro ao gerar: '+e.message)}
 }
 function exportarBackup(){
- let dados={versao:2,equipamentos,abas,apontamentos};
+ let dados={versao:3,equipamentos,abas,apontamentos};
  baixar(new Blob([JSON.stringify(dados)],{type:'application/json'}),'backup-preditiva.json');
 }
 async function importarBackup(input){
@@ -145,7 +290,7 @@ async function importarBackup(input){
   let dados=JSON.parse(await f.text());
   if(!dados.equipamentos)throw 0;
   equipamentos=dados.equipamentos;abas=dados.abas||{};apontamentos=dados.apontamentos||{};
-  await salvar('equipamentos',equipamentos);await salvar('abas',abas);await salvar('apontamentos',apontamentos);
+  preparar();await persistir();await salvar('abas',abas);
   montarAreas();mostrar();alert('Backup importado: '+equipamentos.length+' equipamentos');
  }catch(e){alert('Arquivo de backup inválido')}
  input.value='';
@@ -156,10 +301,11 @@ function salvarFoto(input){
   let cv=document.createElement('canvas'),escala=Math.min(1,1000/img.width);
   cv.width=img.width*escala;cv.height=img.height*escala;
   cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
-  await salvar('foto_'+atual.tag+'_'+atual.area,cv.toDataURL('image/jpeg',.75));
+  await salvar('foto_'+atual.id,cv.toDataURL('image/jpeg',.75));
   alert('Foto salva offline');abrir(equipamentos.indexOf(atual));
  };img.src=URL.createObjectURL(f);
 }
-(async()=>{equipamentos=await ler('equipamentos')||[];abas=await ler('abas')||{};apontamentos=await ler('apontamentos')||{};montarAreas();mostrar()})();
+(async()=>{equipamentos=await ler('equipamentos')||[];abas=await ler('abas')||{};
+ apontamentos=await ler('apontamentos')||{};preparar();montarAreas();mostrar()})();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
