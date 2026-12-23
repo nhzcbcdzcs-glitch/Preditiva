@@ -47,10 +47,11 @@ label{font-size:14px;font-weight:bold;color:#333}
 <button class="verde" onclick="alternarFechamento()">🧾 Modo fechamento (exceções + Normal em massa)</button>
 <div id="painelFechamento">
 <b>Fechamento:</b> toque nos equipamentos que são <span style="color:#c62828">exceção</span> pra marcar de vermelho.
-Depois lance Normal em todos os restantes pendentes da lista. As exceções você aponta uma a uma, com justificativa.
+Depois lance Normal em todos os restantes pendentes da lista. Por fim, trate as exceções uma a uma.
 <label>Data do lançamento em massa</label><input type="date" id="dataMassa">
 <label>Responsável</label><input id="respMassa" value="Allan de Souza Scheiner">
 <button class="verde" onclick="lancarMassa()">✔ Lançar Medido/Normal nos restantes pendentes</button>
+<button class="perigo" onclick="tratarExcecoes()">⛔ Tratar as exceções uma a uma</button>
 <button class="sec" onclick="desfazerLote()">↩️ Desfazer último lote</button>
 <div id="infoFechamento" class="small"></div>
 </div>
@@ -66,13 +67,13 @@ Depois lance Normal em todos os restantes pendentes da lista. As exceções voc�
 <option value="">Todas as classificações</option><option>Hibernado</option><option>Chesterton</option><option>Combustão</option><option>Chesterton + Combustão</option><option value="SEM">Sem classificação</option>
 </select>
 </div>
-<label class="check"><input type="checkbox" id="soPendentes" onchange="mostrar()"> Só pendentes do mês</label>
+<label class="check"><input type="checkbox" id="soPendentes" onchange="if(!this.checked)soExcecoes=false;mostrar()"> Só pendentes do mês</label>
 <div id="lista"></div>
 </main>
 <div id="detalhe"></div>
 <script>
 let equipamentos=[],abas={},apontamentos={},atual=null,abaAtual='prog',editandoAp=null;
-let modoFechamento=false,excecoes=new Set(),ultimoLote=null;
+let modoFechamento=false,excecoes=new Set(),ultimoLote=null,soExcecoes=false;
 const RESPONSAVEL_PADRAO='Allan de Souza Scheiner';
 const JUSTIFICATIVAS=['Sem nível para operar','Equipamento desligado','Fora de operação','Manutenção — Nota SAP','Acesso indisponível','Condição insegura','Carregamento de carreta','Baixa eficiência'];
 const CATEGORIAS=['Medição','Operação — rodízio','Operação — equipamento desligado','Manutenção — Nota SAP','Preditiva — não coletado','Extra'];
@@ -121,6 +122,7 @@ function listaFiltrada(){
  if(abaAtual=='prog')base=base.filter(noMes);
  if(abaAtual=='pend')base=base.filter(x=>dups.has(x.tag));
  if(document.getElementById('soPendentes').checked)base=base.filter(x=>noMes(x)&&!feitoNoMes(x));
+ if(soExcecoes)base=base.filter(x=>excecoes.has(x.id)&&!feitoNoMes(x));
  return base.filter(x=>(x.tag+' '+x.desc+' '+x.area).toLowerCase().includes(b)&&(!a||x.area==a)&&(!c||(c=='SEM'?!x.class:x.class==c)));
 }
 function mostrar(){
@@ -142,7 +144,8 @@ function mostrar(){
   ${feitoNoMes(x)?'<span class="badge feito">✔ feito no mês</span>':(n?`<span class="badge feito">✔ ${n} apontamento${n>1?'s':''}</span>`:'')}
   ${!feitoNoMes(x)&&x.class!='Hibernado'?`<br><button class="mini verde" onclick="event.stopPropagation();okDireto(${i})">✔ OK</button>`:''}
   </div>`}).join('')+(lista.length>300?'<p>Mostrando 300. Use a busca ou filtro.</p>':'')
-  +(abaAtual=='pend'&&!lista.length?'<p>🎉 Nenhuma duplicidade pendente.</p>':'');
+  +(abaAtual=='pend'&&!lista.length?'<p>🎉 Nenhuma duplicidade pendente.</p>':'')
+  +(soExcecoes&&!lista.length?'<p>🎉 Exceções tratadas. Desmarque "Só pendentes do mês" pra voltar à lista completa.</p>':'');
 }
 function clicarCard(i){
  if(modoFechamento){let id=equipamentos[i].id;
@@ -150,11 +153,19 @@ function clicarCard(i){
  abrir(i);
 }
 function alternarFechamento(){
- modoFechamento=!modoFechamento;
+ modoFechamento=!modoFechamento;soExcecoes=false;
  document.getElementById('painelFechamento').style.display=modoFechamento?'block':'none';
  document.getElementById('dataMassa').value=new Date().toISOString().slice(0,10);
  if(!modoFechamento)excecoes.clear();
  mostrar();
+}
+function tratarExcecoes(){
+ if(!excecoes.size)return alert('Nenhuma exceção marcada');
+ modoFechamento=false;soExcecoes=true;
+ document.getElementById('painelFechamento').style.display='none';
+ document.getElementById('soPendentes').checked=true;
+ mostrar();
+ alert('Agora clique numa exceção pra apontar como Não medido. Cada uma tratada some da lista.');
 }
 async function persistir(){await salvar('equipamentos',equipamentos);await salvar('apontamentos',apontamentos)}
 function novoAp(x,data,situacao,justificativa,categoria,responsavel,obs){
@@ -178,7 +189,7 @@ async function lancarMassa(){
  ultimoLote=JSON.stringify(apontamentos);
  alvos.forEach(x=>{apontamentos[chave(x)]=apontamentos[chave(x)]||[];
   apontamentos[chave(x)].push(novoAp(x,data,'Medido','','Medição',resp,''))});
- await persistir();alert(alvos.length+' apontamentos lançados. Agora trate as exceções uma a uma.');
+ await persistir();alert(alvos.length+' apontamentos lançados. Agora clique em Tratar as exceções.');
  mostrar();
 }
 async function desfazerLote(){
@@ -317,6 +328,52 @@ function definirCelula(sd,ref,valor,ehData){
 }
 function serialData(iso){let p=iso.split('-').map(Number);
  return Math.round(Date.UTC(p[0],p[1]-1,p[2])/86400000)+25569}
+function maiorLinha(sd){let m=0;sd.querySelectorAll('row').forEach(r=>{m=Math.max(m,+r.getAttribute('r')||0)});return m}
+function criarLinhaCR(sd,numero,ap){
+ const NS=sd.documentElement.namespaceURI;
+ let eq=equipamentos.find(x=>x.tag==ap.tag)||{};
+ let sheetData=sd.querySelector('sheetData');
+ let row=sd.createElementNS(NS,'row');row.setAttribute('r',numero);
+ sheetData.appendChild(row);
+ let mes=ap.data.slice(0,7),primeiro=mes+'-01';
+ let valores={A:corrigirArea(ap.area||eq.area||''),B:ap.desc||eq.desc||'',C:ap.tag,
+  D:eq.rodizio||'PI',E:eq.class||'',F:ap.situacao,G:1,H:0,
+  I:serialData(ap.data),J:ap.justificativa||'',K:serialData(primeiro),
+  L:ap.categoria||'Medição',M:'App Preditiva',N:serialData(primeiro),
+  O:mes.slice(5)+'/'+mes.slice(0,4)};
+ Object.keys(valores).forEach(col=>{
+  if(valores[col]===''||valores[col]==null)return;
+  let c=sd.createElementNS(NS,'c');c.setAttribute('r',col+numero);
+  if(['G','H','I','K','N'].includes(col)){
+   let v=sd.createElementNS(NS,'v');v.textContent=valores[col];c.appendChild(v);
+  }else{
+   c.setAttribute('t','inlineStr');
+   let is=sd.createElementNS(NS,'is'),t=sd.createElementNS(NS,'t');
+   t.textContent=String(valores[col]);is.appendChild(t);c.appendChild(is);
+  }
+  row.appendChild(c);
+ });
+ return numero;
+}
+async function expandirTabelaCR(zip,sd,novaUltima){
+ // dimensão, filtro e validações da aba
+ let dim=sd.querySelector('dimension');
+ if(dim)dim.setAttribute('ref',dim.getAttribute('ref').replace(/\d+$/,novaUltima));
+ sd.querySelectorAll('autoFilter').forEach(el=>{
+  el.setAttribute('ref',el.getAttribute('ref').replace(/\d+$/,novaUltima))});
+ sd.querySelectorAll('dataValidation').forEach(el=>{
+  el.setAttribute('sqref',el.getAttribute('sqref').replace(/:\$?([A-Z]+)\$?\d+/g,':$1'+novaUltima))});
+ // definição da tabela tblCumprimentoRota
+ let arquivos=Object.keys(zip.files).filter(n=>/^xl\/tables\/table\d+\.xml$/.test(n));
+ for(let nome of arquivos){
+  let td=new DOMParser().parseFromString(await zip.file(nome).async('string'),'text/xml');
+  let tabela=td.querySelector('table');
+  if(tabela&&tabela.getAttribute('displayName')=='tblCumprimentoRota'){
+   tabela.setAttribute('ref',tabela.getAttribute('ref').replace(/\d+$/,novaUltima));
+   zip.file(nome,new XMLSerializer().serializeToString(td));
+  }
+ }
+}
 async function exportarExcel(){
  let modelo=await ler('modeloXlsx');
  if(!modelo)return alert('Importe a planilha gerencial uma vez nessa versão, pra guardar o modelo');
@@ -328,10 +385,9 @@ async function exportarExcel(){
    definirCelula(eq.sd,'C'+l,x.tag);definirCelula(eq.sd,'D'+l,x.rodizio);
    definirCelula(eq.sd,'E'+l,x.class)});
   zip.file(eq.caminho,new XMLSerializer().serializeToString(eq.sd));
-  // apontamentos na Cumprimento rota: F situação, I data, J justificativa, L categoria
   let cr=await abrirAbaXml(zip,'Cumprimento rota');
   let linhasCR=(abas['Cumprimento rota']||[]).map((r,i)=>({r,linha:i+1})).slice(9);
-  let gravados=0,semLinha=0;
+  let gravados=0,criadas=0,proxima=maiorLinha(cr.sd)+1;
   Object.values(apontamentos).flat().forEach(ap=>{
    if(!ap.data||!ap.situacao)return;
    let mesAp=ap.data.slice(0,7);
@@ -339,7 +395,12 @@ async function exportarExcel(){
     (typeof o.r[10]=='number'
      ?new Date(Math.round((o.r[10]-25569)*86400000)).toISOString().slice(0,7)==mesAp
      :String(o.r[10]).slice(0,7)==mesAp));
-   if(!alvo){semLinha++;return}
+   if(!alvo){
+    // mês novo (ex.: janeiro/2027): cria a linha na Cumprimento rota
+    criarLinhaCR(cr.sd,proxima,ap);
+    linhasCR.push({r:[ap.area,ap.desc,ap.tag,'','','','','','',ap.data,ap.justificativa,mesAp+'-01'],linha:proxima});
+    proxima++;criadas++;gravados++;return;
+   }
    let l=alvo.linha;
    definirCelula(cr.sd,'F'+l,ap.situacao);
    definirCelula(cr.sd,'I'+l,serialData(ap.data),true);
@@ -347,6 +408,7 @@ async function exportarExcel(){
    definirCelula(cr.sd,'L'+l,ap.categoria||'Medição');
    gravados++;
   });
+  if(criadas)await expandirTabelaCR(zip,cr.sd,proxima-1);
   zip.file(cr.caminho,new XMLSerializer().serializeToString(cr.sd));
   let calc=eq.doc.querySelector('calcPr');
   if(!calc){calc=eq.doc.createElementNS(eq.doc.documentElement.namespaceURI,'calcPr');eq.doc.documentElement.appendChild(calc)}
@@ -355,7 +417,7 @@ async function exportarExcel(){
   let blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   baixar(blob,'Preditiva_Gerencial_atualizada.xlsx');
   alert('Gerencial gerada. Apontamentos gravados na Cumprimento rota: '+gravados+
-   (semLinha?'. Sem linha no mês da planilha: '+semLinha:''));
+   (criadas?'. Linhas novas criadas (mês novo): '+criadas:''));
  }catch(e){alert('Erro ao gerar: '+e.message)}
 }
 function exportarBackup(){
