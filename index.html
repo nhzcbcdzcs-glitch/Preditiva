@@ -10,7 +10,7 @@ h1{margin:0;font-size:21px}main{padding:12px;max-width:1200px;margin:auto}
 input,select,textarea{width:100%;padding:12px;margin:5px 0;border:1px solid #bbb;border-radius:10px;font-size:16px;box-sizing:border-box;background:#fff;font-family:Arial}
 button{width:100%;padding:13px;background:#0b3d91;color:#fff;border:0;border-radius:10px;font-size:16px;font-weight:bold;margin:5px 0;cursor:pointer}
 button.sec{background:#fff;color:#0b3d91;border:2px solid #0b3d91}
-button.perigo{background:#c62828}button.cinza{background:#616161}button.verde{background:#2e7d32}
+button.perigo{background:#c62828}button.cinza{background:#616161}button.verde{background:#2e7d32}button.laranja{background:#ef6c00}
 button.mini{width:auto;padding:8px 14px;font-size:14px;margin-right:6px}
 .botoes{display:grid;grid-template-columns:1fr;gap:4px}
 .abas{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
@@ -22,8 +22,9 @@ button.mini{width:auto;padding:8px 14px;font-size:14px;margin-right:6px}
 .card.duplicado{border:3px solid #ef6c00}.card.excecao{border:3px solid #c62828;background:#ffebee}
 .small{color:#444;font-size:14px;margin-top:3px}.badge{display:inline-block;padding:3px 8px;border-radius:20px;background:#ffe082;font-size:12px;font-weight:bold;margin-top:6px;margin-right:4px}
 .hib{background:#bdbdbd}.ches{background:#a5d6a7}.feito{background:#90caf9}.dup{background:#ffcc80}.exc{background:#ef9a9a}
-#detalhe{position:fixed;inset:0;background:#fff;overflow:auto;padding:16px;display:none;z-index:9}
-#detalhe .caixa{max-width:800px;margin:auto}
+#detalhe,#telaFicha{position:fixed;inset:0;background:#fff;overflow:auto;padding:16px;display:none;z-index:9}
+#telaFicha{z-index:10}
+#detalhe .caixa,#telaFicha .caixa{max-width:800px;margin:auto}
 img{width:100%;border-radius:12px;margin:10px 0}.linha{border-bottom:1px solid #ddd;padding:9px 0;font-size:14px;word-break:break-word}
 label{font-size:14px;font-weight:bold;color:#333}
 #painelFechamento{display:none;background:#fff3e0;border:2px solid #ef6c00;border-radius:12px;padding:12px;margin:10px 0}
@@ -71,9 +72,11 @@ Depois lance Normal em todos os restantes pendentes da lista. Por fim, trate as 
 <div id="lista"></div>
 </main>
 <div id="detalhe"></div>
+<div id="telaFicha"></div>
 <script>
-let equipamentos=[],abas={},apontamentos={},atual=null,abaAtual='prog',editandoAp=null;
+let equipamentos=[],abas={},apontamentos={},fichas={},atual=null,abaAtual='prog',editandoAp=null;
 let modoFechamento=false,excecoes=new Set(),ultimoLote=null,soExcecoes=false;
+let fichaEquipId=null,fichaIdx=null,fichaFoto=null;
 const RESPONSAVEL_PADRAO='Allan de Souza Scheiner';
 const JUSTIFICATIVAS=['Sem nível para operar','Equipamento desligado','Fora de operação','Manutenção — Nota SAP','Acesso indisponível','Condição insegura','Carregamento de carreta','Baixa eficiência'];
 const CATEGORIAS=['Medição','Operação — rodízio','Operação — equipamento desligado','Manutenção — Nota SAP','Preditiva — não coletado','Extra'];
@@ -167,7 +170,7 @@ function tratarExcecoes(){
  mostrar();
  alert('Agora clique numa exceção pra apontar como Não medido. Cada uma tratada some da lista.');
 }
-async function persistir(){await salvar('equipamentos',equipamentos);await salvar('apontamentos',apontamentos)}
+async function persistir(){await salvar('equipamentos',equipamentos);await salvar('apontamentos',apontamentos);await salvar('fichas',fichas)}
 function novoAp(x,data,situacao,justificativa,categoria,responsavel,obs){
  return {data,situacao,justificativa:justificativa||'',categoria:categoria||'Medição',
  responsavel:responsavel||RESPONSAVEL_PADRAO,obs:obs||'',tag:x.tag,area:x.area,desc:x.desc};
@@ -209,11 +212,17 @@ async function abrir(i){
    ${o.ap.categoria?'<br>Categoria: '+esc(o.ap.categoria):''}${o.ap.obs?'<br>'+esc(o.ap.obs):''}
    ${o.ap.responsavel?'<br>Responsável: '+esc(o.ap.responsavel):''}
    <br><button class="mini sec" onclick="editarAp(${o.idx})">✏️ Editar</button>
+   <button class="mini laranja" onclick="abrirFicha(${o.idx})">📋 Ficha</button>
    <button class="mini perigo" onclick="excluirAp(${o.idx})">🗑️ Excluir</button></div>`).join('');
+ let listaFichas=(fichas[atual.id]||[]).map((f,idx)=>({f,idx})).reverse().map(o=>
+  `<div class="linha"><b>${esc(o.f.data)}</b> • ${esc(o.f.criticidade)} • ${esc(o.f.falha||'')}
+   <br><button class="mini laranja" onclick="abrirFichaSalva(${o.idx})">📋 Abrir / editar ficha</button>
+   <button class="mini perigo" onclick="excluirFicha(${o.idx})">🗑️ Excluir</button></div>`).join('');
  let hoje=new Date().toISOString().slice(0,10);
  let d=document.getElementById('detalhe');d.style.display='block';d.scrollTop=0;
  d.innerHTML=`<div class="caixa"><button onclick="document.getElementById('detalhe').style.display='none';mostrar()">← Voltar</button>
  <h2>${esc(atual.tag)} ${atual.class=='Hibernado'?'🌙':''}</h2>${foto?`<img src="${foto}">`:''}
+ <button class="laranja" onclick="abrirFicha(-1)">📋 Gerar ficha de manutenção</button>
  <h3>Cadastro (editável)</h3>
  <label>TAG</label><input id="cadTag" value="${esc(atual.tag)}">
  <label>Equipamento</label><input id="cadDesc" value="${esc(atual.desc)}">
@@ -239,6 +248,7 @@ async function abrir(i){
  <label>Responsável</label><input id="apResp" value="${RESPONSAVEL_PADRAO}">
  <label>Observação (opcional)</label><textarea id="apObs" rows="3" placeholder="Detalhe livre, se precisar"></textarea>
  <button id="btnAp" onclick="salvarApontamento()">✔ Salvar apontamento</button>
+ <h3>Fichas de manutenção</h3>${listaFichas||'<p>Nenhuma ainda.</p>'}
  <h3>Apontamentos salvos</h3>${listaAp||'<p>Nenhum ainda.</p>'}
  <h3>Dados nas outras abas</h3>${historico||'<p>Nada encontrado nas outras abas.</p>'}</div>`;
 }
@@ -298,6 +308,176 @@ async function salvarApontamento(){
  await persistir();alert(editandoAp!==null?'Apontamento corrigido':'Apontamento salvo offline');
  abrir(equipamentos.indexOf(atual));
 }
+// ---------- FICHA DE MANUTENÇÃO ----------
+async function abrirFicha(apIdx){
+ let ap=apIdx>=0?(apontamentos[atual.id]||[])[apIdx]:null;
+ fichaIdx=null;
+ mostrarTelaFicha({
+  tag:atual.tag,desc:atual.desc,area:atual.area,
+  data:ap?ap.data:new Date().toISOString().slice(0,10),
+  responsavel:ap?ap.responsavel:RESPONSAVEL_PADRAO,
+  situacao:ap?ap.situacao:'Não medido',
+  justificativa:ap?ap.justificativa:'',categoria:ap?ap.categoria:'',
+  falha:ap?ap.obs:'',criticidade:'Média',recomendacao:'',notaSAP:''
+ });
+}
+async function abrirFichaSalva(idx){
+ fichaIdx=idx;mostrarTelaFicha({...fichas[atual.id][idx]});
+}
+async function mostrarTelaFicha(f){
+ fichaEquipId=atual.id;
+ fichaFoto=await ler('foto_'+atual.id)||await ler('foto_'+atual.tag+'_'+atual.area);
+ let t=document.getElementById('telaFicha');t.style.display='block';t.scrollTop=0;
+ t.innerHTML=`<div class="caixa">
+ <button onclick="document.getElementById('telaFicha').style.display='none'">← Voltar</button>
+ <h2>📋 Ficha de manutenção</h2>
+ <p class="small">Vem pré-preenchida, mas tudo é editável antes de gerar.</p>
+ ${fichaFoto?`<img src="${fichaFoto}">`:''}
+ <label>TAG</label><input id="fiTag" value="${esc(f.tag)}">
+ <label>Equipamento</label><input id="fiDesc" value="${esc(f.desc)}">
+ <label>Área</label><input id="fiArea" value="${esc(f.area)}">
+ <label>Data</label><input type="date" id="fiData" value="${esc(f.data)}">
+ <label>Responsável</label><input id="fiResp" value="${esc(f.responsavel)}">
+ <label>Situação</label><select id="fiSituacao">
+  <option ${f.situacao=='Medido'?'selected':''}>Medido</option>
+  <option ${f.situacao=='Não medido'?'selected':''}>Não medido</option></select>
+ <label>Justificativa</label><select id="fiJustificativa"><option value="">—</option>
+  ${JUSTIFICATIVAS.map(j=>`<option ${f.justificativa==j?'selected':''}>${esc(j)}</option>`).join('')}</select>
+ <label>Categoria</label><select id="fiCategoria"><option value="">—</option>
+  ${CATEGORIAS.map(j=>`<option ${f.categoria==j?'selected':''}>${esc(j)}</option>`).join('')}</select>
+ <label>Falha observada</label><textarea id="fiFalha" rows="4" placeholder="O que você viu, ouviu ou mediu">${esc(f.falha)}</textarea>
+ <label>Criticidade</label><select id="fiCriticidade">
+  ${['Baixa','Média','Alta','Urgente'].map(j=>`<option ${f.criticidade==j?'selected':''}>${j}</option>`).join('')}</select>
+ <label>Recomendação</label><textarea id="fiRecomendacao" rows="3" placeholder="O que você sugere pra manutenção">${esc(f.recomendacao)}</textarea>
+ <label>Nota SAP (se já tiver)</label><input id="fiNota" value="${esc(f.notaSAP)}" placeholder="Em branco = programar">
+ <button class="sec" onclick="salvarFicha()">💾 Salvar ficha</button>
+ <button class="verde" onclick="compartilharTextoFicha()">💬 Compartilhar texto (WhatsApp)</button>
+ <button class="laranja" onclick="gerarImagemFicha()">🖼️ Gerar imagem da ficha</button>
+ <div id="previaFicha"></div>
+ </div>`;
+}
+function lerFicha(){
+ return {tag:document.getElementById('fiTag').value.trim(),
+  desc:document.getElementById('fiDesc').value.trim(),
+  area:document.getElementById('fiArea').value.trim(),
+  data:document.getElementById('fiData').value,
+  responsavel:document.getElementById('fiResp').value.trim(),
+  situacao:document.getElementById('fiSituacao').value,
+  justificativa:document.getElementById('fiJustificativa').value,
+  categoria:document.getElementById('fiCategoria').value,
+  falha:document.getElementById('fiFalha').value.trim(),
+  criticidade:document.getElementById('fiCriticidade').value,
+  recomendacao:document.getElementById('fiRecomendacao').value.trim(),
+  notaSAP:document.getElementById('fiNota').value.trim()};
+}
+async function salvarFicha(){
+ let f=lerFicha();fichas[fichaEquipId]=fichas[fichaEquipId]||[];
+ if(fichaIdx!==null)fichas[fichaEquipId][fichaIdx]=f;
+ else{fichas[fichaEquipId].push(f);fichaIdx=fichas[fichaEquipId].length-1}
+ await persistir();alert('Ficha salva. Dá pra reabrir e editar depois.');
+}
+async function excluirFicha(idx){if(!confirm('Excluir essa ficha?'))return;
+ fichas[atual.id].splice(idx,1);await persistir();abrir(equipamentos.indexOf(atual))}
+function dataBR(iso){if(!iso)return '';let p=iso.split('-');return p[2]+'/'+p[1]+'/'+p[0]}
+function textoFicha(f){
+ let linhas=['📋 *FICHA DE MANUTENÇÃO — PREDITIVA*','',
+  '*TAG:* '+f.tag,'*Equipamento:* '+f.desc,'*Área:* '+f.area,
+  '*Data:* '+dataBR(f.data),'*Responsável:* '+f.responsavel,
+  '*Situação:* '+f.situacao];
+ if(f.justificativa)linhas.push('*Justificativa:* '+f.justificativa);
+ if(f.categoria)linhas.push('*Categoria:* '+f.categoria);
+ linhas.push('*Criticidade:* '+f.criticidade,'',
+  '*Falha observada:*',f.falha||'—');
+ if(f.recomendacao)linhas.push('','*Recomendação:*',f.recomendacao);
+ linhas.push('','*Nota SAP:* '+(f.notaSAP||'programar'));
+ return linhas.join('\n');
+}
+async function compartilharTextoFicha(){
+ await salvarFichaSilencioso();
+ let texto=textoFicha(lerFicha());
+ if(navigator.share){try{await navigator.share({text:texto});return}catch(e){}}
+ try{await navigator.clipboard.writeText(texto);alert('Texto copiado. Cola no WhatsApp.')}
+ catch(e){prompt('Copie o texto da ficha:',texto)}
+}
+async function salvarFichaSilencioso(){
+ let f=lerFicha();fichas[fichaEquipId]=fichas[fichaEquipId]||[];
+ if(fichaIdx!==null)fichas[fichaEquipId][fichaIdx]=f;
+ else{fichas[fichaEquipId].push(f);fichaIdx=fichas[fichaEquipId].length-1}
+ await persistir();
+}
+function quebrarTexto(ctx,texto,largura){
+ let palavras=String(texto||'—').split(/\s+/),linhas=[],atualL='';
+ palavras.forEach(p=>{
+  let teste=atualL?atualL+' '+p:p;
+  if(ctx.measureText(teste).width>largura&&atualL){linhas.push(atualL);atualL=p}
+  else atualL=teste;
+ });
+ if(atualL)linhas.push(atualL);
+ return linhas;
+}
+async function gerarImagemFicha(){
+ await salvarFichaSilencioso();
+ let f=lerFicha(),W=900,margem=50,largura=W-margem*2;
+ let cv=document.createElement('canvas');cv.width=W;cv.height=1400;
+ let ctx=cv.getContext('2d');
+ ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,1400);
+ ctx.fillStyle='#0b3d91';ctx.fillRect(0,0,W,110);
+ ctx.fillStyle='#ffffff';ctx.font='bold 40px Arial';
+ ctx.fillText('FICHA DE MANUTENÇÃO',margem,55);
+ ctx.font='28px Arial';ctx.fillText('Preditiva Unipar',margem,92);
+ let y=170;
+ const campo=(rotulo,valor,negrito)=>{
+  ctx.fillStyle='#0b3d91';ctx.font='bold 28px Arial';
+  ctx.fillText(rotulo,margem,y);y+=38;
+  ctx.fillStyle='#111111';ctx.font=(negrito?'bold ':'')+'32px Arial';
+  quebrarTexto(ctx,valor,largura).forEach(l=>{ctx.fillText(l,margem,y);y+=40});
+  y+=14;
+ };
+ campo('TAG',f.tag,true);
+ campo('Equipamento',f.desc);
+ campo('Área',f.area);
+ campo('Data / Responsável',dataBR(f.data)+'  •  '+f.responsavel);
+ campo('Situação',f.situacao+(f.justificativa?' — '+f.justificativa:''));
+ if(f.categoria)campo('Categoria',f.categoria);
+ let cores={'Baixa':'#2e7d32','Média':'#ef6c00','Alta':'#c62828','Urgente':'#6a1b9a'};
+ ctx.fillStyle=cores[f.criticidade]||'#333';ctx.font='bold 34px Arial';
+ ctx.fillText('Criticidade: '+f.criticidade,margem,y);y+=58;
+ campo('Falha observada',f.falha);
+ if(f.recomendacao)campo('Recomendação',f.recomendacao);
+ campo('Nota SAP',f.notaSAP||'programar');
+ let desenharFoto=()=>{
+  if(!fichaFoto){finalizar();return}
+  let img=new Image();
+  img.onload=()=>{
+   let alt=Math.min(420,largura*img.height/img.width);
+   ctx.drawImage(img,margem,y,largura,alt);y+=alt+20;finalizar();
+  };
+  img.onerror=finalizar;img.src=fichaFoto;
+ };
+ const finalizar=()=>{
+  let corte=document.createElement('canvas');
+  corte.width=W;corte.height=Math.min(1400,y+30);
+  corte.getContext('2d').drawImage(cv,0,0);
+  corte.toBlob(async blob=>{
+   let url=URL.createObjectURL(blob);
+   document.getElementById('previaFicha').innerHTML=
+    `<img src="${url}"><button class="verde" id="btnCompartilharImg">💬 Compartilhar imagem</button>
+     <button class="sec" id="btnBaixarImg">⬇️ Baixar imagem</button>`;
+   document.getElementById('btnBaixarImg').onclick=()=>baixar(blob,'ficha-'+f.tag+'.png');
+   document.getElementById('btnCompartilharImg').onclick=async()=>{
+    let arquivo=new File([blob],'ficha-'+f.tag+'.png',{type:'image/png'});
+    if(navigator.canShare&&navigator.canShare({files:[arquivo]})){
+     try{await navigator.share({files:[arquivo],text:textoFicha(f)});return}catch(e){}
+    }
+    baixar(blob,'ficha-'+f.tag+'.png');
+    alert('Imagem baixada. Anexa no WhatsApp.');
+   };
+   document.getElementById('previaFicha').scrollIntoView({behavior:'smooth'});
+  },'image/png');
+ };
+ desenharFoto();
+}
+// ---------- EXPORTAÇÃO ----------
 function baixar(blob,nome){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 async function abrirAbaXml(zip,nomeAba){
  let wbXml=await zip.file('xl/workbook.xml').async('string');
@@ -356,14 +536,12 @@ function criarLinhaCR(sd,numero,ap){
  return numero;
 }
 async function expandirTabelaCR(zip,sd,novaUltima){
- // dimensão, filtro e validações da aba
  let dim=sd.querySelector('dimension');
  if(dim)dim.setAttribute('ref',dim.getAttribute('ref').replace(/\d+$/,novaUltima));
  sd.querySelectorAll('autoFilter').forEach(el=>{
   el.setAttribute('ref',el.getAttribute('ref').replace(/\d+$/,novaUltima))});
  sd.querySelectorAll('dataValidation').forEach(el=>{
   el.setAttribute('sqref',el.getAttribute('sqref').replace(/:\$?([A-Z]+)\$?\d+/g,':$1'+novaUltima))});
- // definição da tabela tblCumprimentoRota
  let arquivos=Object.keys(zip.files).filter(n=>/^xl\/tables\/table\d+\.xml$/.test(n));
  for(let nome of arquivos){
   let td=new DOMParser().parseFromString(await zip.file(nome).async('string'),'text/xml');
@@ -396,7 +574,6 @@ async function exportarExcel(){
      ?new Date(Math.round((o.r[10]-25569)*86400000)).toISOString().slice(0,7)==mesAp
      :String(o.r[10]).slice(0,7)==mesAp));
    if(!alvo){
-    // mês novo (ex.: janeiro/2027): cria a linha na Cumprimento rota
     criarLinhaCR(cr.sd,proxima,ap);
     linhasCR.push({r:[ap.area,ap.desc,ap.tag,'','','','','','',ap.data,ap.justificativa,mesAp+'-01'],linha:proxima});
     proxima++;criadas++;gravados++;return;
@@ -421,12 +598,12 @@ async function exportarExcel(){
  }catch(e){alert('Erro ao gerar: '+e.message)}
 }
 function exportarBackup(){
- baixar(new Blob([JSON.stringify({versao:4,equipamentos,abas,apontamentos})],{type:'application/json'}),'backup-preditiva.json');
+ baixar(new Blob([JSON.stringify({versao:5,equipamentos,abas,apontamentos,fichas})],{type:'application/json'}),'backup-preditiva.json');
 }
 async function importarBackup(input){
  let f=input.files[0];if(!f)return;
  try{let dados=JSON.parse(await f.text());if(!dados.equipamentos)throw 0;
-  equipamentos=dados.equipamentos;abas=dados.abas||{};apontamentos=dados.apontamentos||{};
+  equipamentos=dados.equipamentos;abas=dados.abas||{};apontamentos=dados.apontamentos||{};fichas=dados.fichas||{};
   preparar();await persistir();await salvar('abas',abas);montarAreas();mostrar();
   alert('Backup importado: '+equipamentos.length+' equipamentos');
  }catch(e){alert('Arquivo de backup inválido')}
@@ -443,6 +620,7 @@ function salvarFoto(input){
  };img.src=URL.createObjectURL(f);
 }
 (async()=>{equipamentos=await ler('equipamentos')||[];abas=await ler('abas')||{};
- apontamentos=await ler('apontamentos')||{};preparar();montarAreas();mostrar()})();
+ apontamentos=await ler('apontamentos')||{};fichas=await ler('fichas')||{};
+ preparar();montarAreas();mostrar()})();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
