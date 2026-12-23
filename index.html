@@ -10,7 +10,7 @@ h1{margin:0;font-size:21px}main{padding:12px;max-width:1200px;margin:auto}
 input,select,textarea{width:100%;padding:12px;margin:5px 0;border:1px solid #bbb;border-radius:10px;font-size:16px;box-sizing:border-box;background:#fff;font-family:Arial}
 button{width:100%;padding:13px;background:#0b3d91;color:#fff;border:0;border-radius:10px;font-size:16px;font-weight:bold;margin:5px 0;cursor:pointer}
 button.sec{background:#fff;color:#0b3d91;border:2px solid #0b3d91}
-button.perigo{background:#c62828}button.cinza{background:#616161}button.laranja{background:#ef6c00}
+button.perigo{background:#c62828}button.cinza{background:#616161}button.verde{background:#2e7d32}
 button.mini{width:auto;padding:8px 14px;font-size:14px;margin-right:6px}
 .botoes{display:grid;grid-template-columns:1fr;gap:4px}
 .abas{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
@@ -19,13 +19,15 @@ button.mini{width:auto;padding:8px 14px;font-size:14px;margin-right:6px}
 #lista{display:grid;grid-template-columns:1fr;gap:9px;margin-top:9px}
 .card{background:#fff;padding:13px;border-radius:12px;cursor:pointer}.tag{font-weight:bold;font-size:18px;color:#0b3d91}
 .card.hibernado{background:#e0e0e0;opacity:.75}.card.hibernado .tag{color:#616161}
-.card.duplicado{border:3px solid #ef6c00}
+.card.duplicado{border:3px solid #ef6c00}.card.excecao{border:3px solid #c62828;background:#ffebee}
 .small{color:#444;font-size:14px;margin-top:3px}.badge{display:inline-block;padding:3px 8px;border-radius:20px;background:#ffe082;font-size:12px;font-weight:bold;margin-top:6px;margin-right:4px}
-.hib{background:#bdbdbd}.ches{background:#a5d6a7}.feito{background:#90caf9}.dup{background:#ffcc80}
+.hib{background:#bdbdbd}.ches{background:#a5d6a7}.feito{background:#90caf9}.dup{background:#ffcc80}.exc{background:#ef9a9a}
 #detalhe{position:fixed;inset:0;background:#fff;overflow:auto;padding:16px;display:none;z-index:9}
 #detalhe .caixa{max-width:800px;margin:auto}
 img{width:100%;border-radius:12px;margin:10px 0}.linha{border-bottom:1px solid #ddd;padding:9px 0;font-size:14px;word-break:break-word}
 label{font-size:14px;font-weight:bold;color:#333}
+#painelFechamento{display:none;background:#fff3e0;border:2px solid #ef6c00;border-radius:12px;padding:12px;margin:10px 0}
+.check{display:flex;align-items:center;gap:8px;font-weight:bold;margin:8px 0}.check input{width:auto}
 @media(min-width:700px){
  #lista{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
  .botoes{grid-template-columns:repeat(2,1fr)}
@@ -42,6 +44,16 @@ label{font-size:14px;font-weight:bold;color:#333}
 <button class="sec" onclick="document.getElementById('arqBackup').click()">♻️ Importar backup</button>
 </div>
 <input type="file" id="arqBackup" accept=".json" style="display:none" onchange="importarBackup(this)">
+<button class="verde" onclick="alternarFechamento()">🧾 Modo fechamento (exceções + Normal em massa)</button>
+<div id="painelFechamento">
+<b>Fechamento:</b> toque nos equipamentos que são <span style="color:#c62828">exceção</span> pra marcar de vermelho.
+Depois lance Normal em todos os restantes pendentes da lista. As exceções você aponta uma a uma, com justificativa.
+<label>Data do lançamento em massa</label><input type="date" id="dataMassa">
+<label>Responsável</label><input id="respMassa" value="Allan de Souza Scheiner">
+<button class="verde" onclick="lancarMassa()">✔ Lançar Medido/Normal nos restantes pendentes</button>
+<button class="sec" onclick="desfazerLote()">↩️ Desfazer último lote</button>
+<div id="infoFechamento" class="small"></div>
+</div>
 <div class="abas">
 <button id="abaProg" class="ativa" onclick="trocarAba('prog')">📋 Programação do mês</button>
 <button id="abaGeral" onclick="trocarAba('geral')">🗂️ Gerencial (todos)</button>
@@ -51,16 +63,23 @@ label{font-size:14px;font-weight:bold;color:#333}
 <input id="busca" placeholder="🔎 Buscar TAG, equipamento ou área" oninput="mostrar()">
 <select id="fArea" onchange="mostrar()"><option value="">Todas as áreas</option></select>
 <select id="fClass" onchange="mostrar()">
-<option value="">Todas as classificações</option><option>Hibernado</option><option>Chesterton</option><option>Combustão</option><option value="SEM">Sem classificação</option>
+<option value="">Todas as classificações</option><option>Hibernado</option><option>Chesterton</option><option>Combustão</option><option>Chesterton + Combustão</option><option value="SEM">Sem classificação</option>
 </select>
 </div>
+<label class="check"><input type="checkbox" id="soPendentes" onchange="mostrar()"> Só pendentes do mês</label>
 <div id="lista"></div>
 </main>
 <div id="detalhe"></div>
 <script>
 let equipamentos=[],abas={},apontamentos={},atual=null,abaAtual='prog',editandoAp=null;
+let modoFechamento=false,excecoes=new Set(),ultimoLote=null;
+const RESPONSAVEL_PADRAO='Allan de Souza Scheiner';
+const JUSTIFICATIVAS=['Sem nível para operar','Equipamento desligado','Fora de operação','Manutenção — Nota SAP','Acesso indisponível','Condição insegura','Carregamento de carreta','Baixa eficiência'];
+const CATEGORIAS=['Medição','Operação — rodízio','Operação — equipamento desligado','Manutenção — Nota SAP','Preditiva — não coletado','Extra'];
+const AREAS_CORRIGIDAS={'BERTRAMS':'BERTRANS','ULTILIDADES':'UTILIDADES','HIPO':'HIPOCLORITO'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const chave=x=>x.id;
+const corrigirArea=a=>AREAS_CORRIGIDAS[String(a||'').trim().toUpperCase()]||a;
 function db(){return new Promise((res,rej)=>{let r=indexedDB.open('preditiva',1);
 r.onupgradeneeded=()=>r.result.createObjectStore('kv');
 r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
@@ -69,229 +88,285 @@ async function ler(k){let d=await db();return new Promise(res=>{let q=d.transact
 q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})}
 function preparar(){
  equipamentos.forEach((x,i)=>{x.id=x.id||('eq'+i);x.linhaPlanilha=x.linhaPlanilha||(i+2);
-  if(!x.rodizio)x.rodizio='PI';x.class=x.class||''});
- // migra apontamentos antigos (chave tag|area) pra chave por equipamento
+  x.area=corrigirArea(x.area);if(!x.rodizio)x.rodizio='PI';x.class=x.class||''});
  equipamentos.forEach(x=>{let antiga=x.tag+'|'+x.area;
   if(apontamentos[antiga]&&!apontamentos[x.id]){apontamentos[x.id]=apontamentos[antiga];delete apontamentos[antiga]}});
 }
-function tagsDuplicadas(){
- let cont={};equipamentos.forEach(x=>cont[x.tag]=(cont[x.tag]||0)+1);
- return new Set(Object.keys(cont).filter(t=>cont[t]>1));
-}
-function noMes(x){
- if(x.class=='Hibernado')return false;
+function tagsDuplicadas(){let cont={};equipamentos.forEach(x=>cont[x.tag]=(cont[x.tag]||0)+1);
+ return new Set(Object.keys(cont).filter(t=>cont[t]>1))}
+function noMes(x){if(x.class=='Hibernado')return false;
  let r=String(x.rodizio||'PI').toUpperCase(),mes=new Date().getMonth()+1;
- if(r.includes('PI')||r=='P I')return true;
- if(r=='P')return mes%2==0;
- if(r=='I')return mes%2==1;
- return true;
-}
-function feitoNoMes(x){
- let agora=new Date(),prefixo=agora.getFullYear()+'-'+String(agora.getMonth()+1).padStart(2,'0');
- return (apontamentos[chave(x)]||[]).some(ap=>String(ap.data).startsWith(prefixo));
-}
+ if(r=='PI')return true;if(r=='P')return mes%2==0;if(r=='I')return mes%2==1;return true}
+function feitoNoMes(x){let a=new Date(),p=a.getFullYear()+'-'+String(a.getMonth()+1).padStart(2,'0');
+ return (apontamentos[chave(x)]||[]).some(ap=>String(ap.data).startsWith(p))}
 async function importar(){
  let f=document.getElementById('arquivo').files[0];
  if(!f)return alert('Selecione a planilha primeiro');
- let buf=await f.arrayBuffer();
- let wb=XLSX.read(buf);
- abas={};
+ let buf=await f.arrayBuffer(),wb=XLSX.read(buf);abas={};
  wb.SheetNames.forEach(n=>abas[n]=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''}));
  let linhas=abas['EQUIPAMENTOS']||[];
  equipamentos=linhas.map((r,i)=>({r,i})).slice(1).filter(o=>o.r[2])
-  .map(o=>({id:'eq'+o.i,linhaPlanilha:o.i+1,area:o.r[0],desc:o.r[1],tag:String(o.r[2]).trim(),rodizio:o.r[3]||'PI',class:o.r[4]||''}));
- await salvar('equipamentos',equipamentos);await salvar('abas',abas);
- await salvar('modeloXlsx',buf);
- montarAreas();mostrar();alert(equipamentos.length+' equipamentos importados e modelo guardado');
+  .map(o=>({id:'eq'+o.i,linhaPlanilha:o.i+1,area:corrigirArea(o.r[0]),desc:o.r[1],tag:String(o.r[2]).trim(),rodizio:o.r[3]||'PI',class:o.r[4]||''}));
+ await salvar('equipamentos',equipamentos);await salvar('abas',abas);await salvar('modeloXlsx',buf);
+ montarAreas();mostrar();alert(equipamentos.length+' equipamentos importados, áreas unificadas e modelo guardado');
 }
-function montarAreas(){
- let areas=[...new Set(equipamentos.map(x=>x.area))].sort();
- document.getElementById('fArea').innerHTML='<option value="">Todas as áreas</option>'+areas.map(a=>`<option>${esc(a)}</option>`).join('');
-}
+function montarAreas(){let areas=[...new Set(equipamentos.map(x=>x.area))].sort();
+ document.getElementById('fArea').innerHTML='<option value="">Todas as áreas</option>'+areas.map(a=>`<option>${esc(a)}</option>`).join('')}
 function trocarAba(a){abaAtual=a;
  ['Prog','Geral','Pend'].forEach(n=>document.getElementById('aba'+n).classList.remove('ativa'));
- document.getElementById('aba'+(a=='prog'?'Prog':a=='geral'?'Geral':'Pend')).classList.add('ativa');
- mostrar();
-}
-function mostrar(){
- let b=document.getElementById('busca').value.toLowerCase(),a=document.getElementById('fArea').value,c=document.getElementById('fClass').value;
- let dups=tagsDuplicadas();
- let base=equipamentos;
+ document.getElementById('aba'+(a=='prog'?'Prog':a=='geral'?'Geral':'Pend')).classList.add('ativa');mostrar()}
+function listaFiltrada(){
+ let b=document.getElementById('busca').value.toLowerCase(),a=document.getElementById('fArea').value,
+ c=document.getElementById('fClass').value,dups=tagsDuplicadas(),base=equipamentos;
  if(abaAtual=='prog')base=base.filter(noMes);
  if(abaAtual=='pend')base=base.filter(x=>dups.has(x.tag));
- let lista=base.filter(x=>(x.tag+' '+x.desc+' '+x.area).toLowerCase().includes(b)&&(!a||x.area==a)&&(!c||(c=='SEM'?!x.class:x.class==c)));
+ if(document.getElementById('soPendentes').checked)base=base.filter(x=>noMes(x)&&!feitoNoMes(x));
+ return base.filter(x=>(x.tag+' '+x.desc+' '+x.area).toLowerCase().includes(b)&&(!a||x.area==a)&&(!c||(c=='SEM'?!x.class:x.class==c)));
+}
+function mostrar(){
+ let lista=listaFiltrada(),dups=tagsDuplicadas();
  let hib=equipamentos.filter(x=>x.class=='Hibernado').length;
  let prog=equipamentos.filter(noMes),feitos=prog.filter(feitoNoMes).length;
- document.getElementById('total').textContent=
-  'Base '+equipamentos.length+' • Ativos '+(equipamentos.length-hib)+' • 🌙 Hibernados '+hib+
-  ' • Mês: '+feitos+'/'+prog.length+' feitos • Pendentes '+(prog.length-feitos);
+ document.getElementById('total').textContent='Base '+equipamentos.length+' • Ativos '+(equipamentos.length-hib)+
+  ' • 🌙 Hibernados '+hib+' • Mês: '+feitos+'/'+prog.length+' feitos • Pendentes '+(prog.length-feitos);
+ document.getElementById('infoFechamento').textContent=excecoes.size+' exceção(ões) marcada(s)';
  document.getElementById('lista').innerHTML=lista.slice(0,300).map(x=>{
-  let i=equipamentos.indexOf(x),cls=x.class=='Hibernado'?'hib':x.class=='Chesterton'?'ches':'';
-  let n=(apontamentos[chave(x)]||[]).length,dup=dups.has(x.tag);
-  return `<div class="card ${x.class=='Hibernado'?'hibernado':''} ${dup?'duplicado':''}" onclick="abrir(${i})"><div class="tag">${esc(x.tag)}</div>
-  <div class="small">${esc(x.desc)}</div><div class="small">📍 ${esc(x.area)} • Rodízio: ${esc(x.rodizio)}</div>
+  let i=equipamentos.indexOf(x),cls=x.class=='Hibernado'?'hib':x.class.includes('Chesterton')?'ches':'';
+  let n=(apontamentos[chave(x)]||[]).length,dup=dups.has(x.tag),exc=excecoes.has(x.id);
+  return `<div class="card ${x.class=='Hibernado'?'hibernado':''} ${dup?'duplicado':''} ${exc?'excecao':''}" onclick="clicarCard(${i})">
+  <div class="tag">${esc(x.tag)}</div><div class="small">${esc(x.desc)}</div>
+  <div class="small">📍 ${esc(x.area)} • Rodízio: ${esc(x.rodizio)}</div>
   ${x.class?`<span class="badge ${cls}">${x.class=='Hibernado'?'🌙 ':''}${esc(x.class)}</span>`:''}
   ${dup?'<span class="badge dup">⚠ TAG duplicada</span>':''}
-  ${feitoNoMes(x)?'<span class="badge feito">✔ feito no mês</span>':(n?`<span class="badge feito">✔ ${n} apontamento${n>1?'s':''}</span>`:'')}</div>`}).join('')
-  +(lista.length>300?'<p>Mostrando 300. Use a busca ou filtro.</p>':'')
+  ${exc?'<span class="badge exc">⛔ exceção</span>':''}
+  ${feitoNoMes(x)?'<span class="badge feito">✔ feito no mês</span>':(n?`<span class="badge feito">✔ ${n} apontamento${n>1?'s':''}</span>`:'')}
+  ${!feitoNoMes(x)&&x.class!='Hibernado'?`<br><button class="mini verde" onclick="event.stopPropagation();okDireto(${i})">✔ OK</button>`:''}
+  </div>`}).join('')+(lista.length>300?'<p>Mostrando 300. Use a busca ou filtro.</p>':'')
   +(abaAtual=='pend'&&!lista.length?'<p>🎉 Nenhuma duplicidade pendente.</p>':'');
+}
+function clicarCard(i){
+ if(modoFechamento){let id=equipamentos[i].id;
+  excecoes.has(id)?excecoes.delete(id):excecoes.add(id);mostrar();return}
+ abrir(i);
+}
+function alternarFechamento(){
+ modoFechamento=!modoFechamento;
+ document.getElementById('painelFechamento').style.display=modoFechamento?'block':'none';
+ document.getElementById('dataMassa').value=new Date().toISOString().slice(0,10);
+ if(!modoFechamento)excecoes.clear();
+ mostrar();
+}
+async function persistir(){await salvar('equipamentos',equipamentos);await salvar('apontamentos',apontamentos)}
+function novoAp(x,data,situacao,justificativa,categoria,responsavel,obs){
+ return {data,situacao,justificativa:justificativa||'',categoria:categoria||'Medição',
+ responsavel:responsavel||RESPONSAVEL_PADRAO,obs:obs||'',tag:x.tag,area:x.area,desc:x.desc};
+}
+async function okDireto(i){
+ let x=equipamentos[i];
+ if(feitoNoMes(x)&&!confirm(x.tag+' já tem apontamento neste mês. Lançar outro?'))return;
+ apontamentos[chave(x)]=apontamentos[chave(x)]||[];
+ apontamentos[chave(x)].push(novoAp(x,new Date().toISOString().slice(0,10),'Medido','','Medição',RESPONSAVEL_PADRAO,''));
+ await persistir();mostrar();
+}
+async function lancarMassa(){
+ let data=document.getElementById('dataMassa').value;
+ let resp=document.getElementById('respMassa').value.trim()||RESPONSAVEL_PADRAO;
+ if(!data)return alert('Informe a data');
+ let alvos=listaFiltrada().filter(x=>noMes(x)&&!feitoNoMes(x)&&!excecoes.has(x.id));
+ if(!alvos.length)return alert('Nenhum pendente restante na lista atual');
+ if(!confirm('Lançar Medido/Normal em '+alvos.length+' equipamentos, mantendo '+excecoes.size+' exceção(ões) de fora?'))return;
+ ultimoLote=JSON.stringify(apontamentos);
+ alvos.forEach(x=>{apontamentos[chave(x)]=apontamentos[chave(x)]||[];
+  apontamentos[chave(x)].push(novoAp(x,data,'Medido','','Medição',resp,''))});
+ await persistir();alert(alvos.length+' apontamentos lançados. Agora trate as exceções uma a uma.');
+ mostrar();
+}
+async function desfazerLote(){
+ if(!ultimoLote)return alert('Nenhum lote pra desfazer');
+ if(!confirm('Desfazer o último lançamento em massa?'))return;
+ apontamentos=JSON.parse(ultimoLote);ultimoLote=null;await persistir();mostrar();
 }
 async function abrir(i){
  atual=equipamentos[i];editandoAp=null;
  let foto=await ler('foto_'+atual.id)||await ler('foto_'+atual.tag+'_'+atual.area);
  let historico='';
- Object.keys(abas).forEach(nome=>{
-  if(nome=='EQUIPAMENTOS')return;
-  abas[nome].forEach(r=>{
-   if(r.some(v=>String(v).trim()==atual.tag))
-    historico+=`<div class="linha"><b>${esc(nome)}</b><br>${r.filter(v=>v!=='').map(esc).join(' • ')}</div>`;
-  });
- });
+ Object.keys(abas).forEach(nome=>{if(nome=='EQUIPAMENTOS')return;
+  abas[nome].forEach(r=>{if(r.some(v=>String(v).trim()==atual.tag))
+   historico+=`<div class="linha"><b>${esc(nome)}</b><br>${r.filter(v=>v!=='').map(esc).join(' • ')}</div>`})});
  let listaAp=(apontamentos[chave(atual)]||[]).map((ap,idx)=>({ap,idx})).reverse().map(o=>
-  `<div class="linha"><b>${esc(o.ap.data)}</b> • ${esc(o.ap.tipo)} • ${esc(o.ap.situacao)}<br>${esc(o.ap.obs)}${o.ap.responsavel?'<br>Responsável: '+esc(o.ap.responsavel):''}
+  `<div class="linha"><b>${esc(o.ap.data)}</b> • ${esc(o.ap.situacao||o.ap.tipo||'')} ${o.ap.justificativa?'• '+esc(o.ap.justificativa):''}
+   ${o.ap.categoria?'<br>Categoria: '+esc(o.ap.categoria):''}${o.ap.obs?'<br>'+esc(o.ap.obs):''}
+   ${o.ap.responsavel?'<br>Responsável: '+esc(o.ap.responsavel):''}
    <br><button class="mini sec" onclick="editarAp(${o.idx})">✏️ Editar</button>
    <button class="mini perigo" onclick="excluirAp(${o.idx})">🗑️ Excluir</button></div>`).join('');
  let hoje=new Date().toISOString().slice(0,10);
  let d=document.getElementById('detalhe');d.style.display='block';d.scrollTop=0;
  d.innerHTML=`<div class="caixa"><button onclick="document.getElementById('detalhe').style.display='none';mostrar()">← Voltar</button>
- <h2>${esc(atual.tag)} ${atual.class=='Hibernado'?'🌙':''}</h2>
- ${foto?`<img src="${foto}">`:''}
+ <h2>${esc(atual.tag)} ${atual.class=='Hibernado'?'🌙':''}</h2>${foto?`<img src="${foto}">`:''}
  <h3>Cadastro (editável)</h3>
  <label>TAG</label><input id="cadTag" value="${esc(atual.tag)}">
  <label>Equipamento</label><input id="cadDesc" value="${esc(atual.desc)}">
  <label>Área</label><input id="cadArea" value="${esc(atual.area)}">
- <label>Rodízio</label><select id="cadRodizio">
-   ${['P','I','PI'].map(r=>`<option ${atual.rodizio==r?'selected':''}>${r}</option>`).join('')}</select>
- <label>Classificação</label><select id="cadClass">
-   <option value="" ${!atual.class?'selected':''}>Sem classificação</option>
-   ${['Chesterton','Combustão','Hibernado'].map(r=>`<option ${atual.class==r?'selected':''}>${r}</option>`).join('')}</select>
+ <label>Rodízio</label><select id="cadRodizio">${['P','I','PI'].map(r=>`<option ${atual.rodizio==r?'selected':''}>${r}</option>`).join('')}</select>
+ <label>Classificação</label><select id="cadClass"><option value="" ${!atual.class?'selected':''}>Sem classificação</option>
+ ${['Chesterton','Combustão','Chesterton + Combustão','Hibernado'].map(r=>`<option ${atual.class==r?'selected':''}>${r}</option>`).join('')}</select>
  <button class="sec" onclick="salvarCadastro()">💾 Salvar cadastro</button>
- ${atual.class=='Hibernado'
-   ?'<button onclick="deshibernar()">☀️ Deshibernar equipamento</button>'
-   :'<button class="cinza" onclick="hibernar()">🌙 Hibernar equipamento</button>'}
- <label>Foto do equipamento</label>
- <input type="file" accept="image/*" onchange="salvarFoto(this)">
+ ${atual.class=='Hibernado'?'<button onclick="deshibernar()">☀️ Deshibernar equipamento</button>'
+  :'<button class="cinza" onclick="hibernar()">🌙 Hibernar equipamento</button>'}
+ <label>Foto do equipamento</label><input type="file" accept="image/*" onchange="salvarFoto(this)">
  <h3 id="tituloAp">Novo apontamento</h3>
  <label>Data (pode ser retroativa)</label><input type="date" id="apData" value="${hoje}">
- <label>Tipo</label><select id="apTipo"><option>Vibração</option><option>Temperatura</option><option>Inspeção visual</option><option>Lubrificação</option><option>Outro</option></select>
- <label>Situação</label><select id="apSituacao"><option>Normal</option><option>Atenção</option><option>Crítico</option><option>Parado</option><option>Não acessado</option></select>
- <label>Responsável</label><input id="apResp" placeholder="Seu nome">
- <label>Observação</label><textarea id="apObs" rows="3" placeholder="O que você viu no equipamento"></textarea>
+ <label>Situação</label><select id="apSituacao" onchange="atualizarFormAp()">
+  <option>Medido</option><option>Não medido</option></select>
+ <div id="blocoJustificativa" style="display:none">
+ <label>Justificativa (obrigatória)</label><select id="apJustificativa">
+  <option value="">Selecione a justificativa</option>
+  ${JUSTIFICATIVAS.map(j=>`<option>${esc(j)}</option>`).join('')}</select>
+ <label>Categoria (obrigatória)</label><select id="apCategoria">
+  <option value="">Selecione a categoria</option>
+  ${CATEGORIAS.map(j=>`<option>${esc(j)}</option>`).join('')}</select></div>
+ <label>Responsável</label><input id="apResp" value="${RESPONSAVEL_PADRAO}">
+ <label>Observação (opcional)</label><textarea id="apObs" rows="3" placeholder="Detalhe livre, se precisar"></textarea>
  <button id="btnAp" onclick="salvarApontamento()">✔ Salvar apontamento</button>
  <h3>Apontamentos salvos</h3>${listaAp||'<p>Nenhum ainda.</p>'}
  <h3>Dados nas outras abas</h3>${historico||'<p>Nada encontrado nas outras abas.</p>'}</div>`;
 }
-async function persistir(){await salvar('equipamentos',equipamentos);await salvar('apontamentos',apontamentos)}
+function atualizarFormAp(){
+ let nao=document.getElementById('apSituacao').value=='Não medido';
+ document.getElementById('blocoJustificativa').style.display=nao?'block':'none';
+}
 async function salvarCadastro(){
  atual.tag=document.getElementById('cadTag').value.trim();
  atual.desc=document.getElementById('cadDesc').value.trim();
- atual.area=document.getElementById('cadArea').value.trim();
+ atual.area=corrigirArea(document.getElementById('cadArea').value.trim());
  atual.rodizio=document.getElementById('cadRodizio').value;
  atual.class=document.getElementById('cadClass').value;
- await persistir();alert('Cadastro atualizado');abrir(equipamentos.indexOf(atual));
+ await persistir();montarAreas();alert('Cadastro atualizado');abrir(equipamentos.indexOf(atual));
 }
-async function hibernar(){
- if(!confirm('Hibernar '+atual.tag+'? Ele sai da programação do mês.'))return;
- atual.class='Hibernado';await persistir();abrir(equipamentos.indexOf(atual));
-}
+async function hibernar(){if(!confirm('Hibernar '+atual.tag+'? Ele sai da programação do mês.'))return;
+ atual.class='Hibernado';await persistir();abrir(equipamentos.indexOf(atual))}
 async function deshibernar(){
- let r=prompt('Volta como o quê? Digite: 1 = Sem classificação, 2 = Chesterton, 3 = Combustão','1');
+ let r=prompt('Volta como o quê? 1=Sem classificação, 2=Chesterton, 3=Combustão, 4=Chesterton + Combustão','1');
  if(r===null)return;
- atual.class=r=='2'?'Chesterton':r=='3'?'Combustão':'';
+ atual.class=r=='2'?'Chesterton':r=='3'?'Combustão':r=='4'?'Chesterton + Combustão':'';
  await persistir();abrir(equipamentos.indexOf(atual));
 }
 function editarAp(idx){
  let ap=apontamentos[chave(atual)][idx];editandoAp=idx;
  document.getElementById('tituloAp').textContent='✏️ Editando apontamento';
  document.getElementById('apData').value=ap.data;
- document.getElementById('apTipo').value=ap.tipo;
- document.getElementById('apSituacao').value=ap.situacao;
- document.getElementById('apResp').value=ap.responsavel||'';
+ document.getElementById('apSituacao').value=ap.situacao=='Não medido'?'Não medido':'Medido';
+ atualizarFormAp();
+ document.getElementById('apJustificativa').value=ap.justificativa||'';
+ document.getElementById('apCategoria').value=ap.categoria||'';
+ document.getElementById('apResp').value=ap.responsavel||RESPONSAVEL_PADRAO;
  document.getElementById('apObs').value=ap.obs||'';
  document.getElementById('btnAp').textContent='✔ Salvar correção';
  document.getElementById('tituloAp').scrollIntoView({behavior:'smooth'});
 }
-async function excluirAp(idx){
- if(!confirm('Excluir esse apontamento?'))return;
- apontamentos[chave(atual)].splice(idx,1);
- await persistir();abrir(equipamentos.indexOf(atual));
-}
+async function excluirAp(idx){if(!confirm('Excluir esse apontamento?'))return;
+ apontamentos[chave(atual)].splice(idx,1);await persistir();abrir(equipamentos.indexOf(atual))}
 async function salvarApontamento(){
- let ap={data:document.getElementById('apData').value,tipo:document.getElementById('apTipo').value,
- situacao:document.getElementById('apSituacao').value,responsavel:document.getElementById('apResp').value.trim(),
- obs:document.getElementById('apObs').value.trim(),tag:atual.tag,area:atual.area,desc:atual.desc};
+ let situacao=document.getElementById('apSituacao').value;
+ let justificativa=document.getElementById('apJustificativa').value;
+ let categoria=document.getElementById('apCategoria').value;
+ if(situacao=='Não medido'&&!justificativa)return alert('Selecione a justificativa');
+ if(situacao=='Não medido'&&!categoria)return alert('Selecione a categoria');
+ let ap=novoAp(atual,document.getElementById('apData').value,situacao,
+  situacao=='Não medido'?justificativa:'',situacao=='Não medido'?categoria:'Medição',
+  document.getElementById('apResp').value.trim(),document.getElementById('apObs').value.trim());
  if(!ap.data)return alert('Informe a data');
  let k=chave(atual);apontamentos[k]=apontamentos[k]||[];
- if(editandoAp!==null)apontamentos[k][editandoAp]=ap;else apontamentos[k].push(ap);
+ if(editandoAp!==null)apontamentos[k][editandoAp]=ap;
+ else{
+  if(feitoNoMes(atual)&&ap.data.slice(0,7)==new Date().toISOString().slice(0,7)
+   &&!confirm(atual.tag+' já tem apontamento neste mês. Lançar outro?'))return;
+  apontamentos[k].push(ap);
+ }
+ excecoes.delete(atual.id);
  await persistir();alert(editandoAp!==null?'Apontamento corrigido':'Apontamento salvo offline');
  abrir(equipamentos.indexOf(atual));
 }
 function baixar(blob,nome){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+async function abrirAbaXml(zip,nomeAba){
+ let wbXml=await zip.file('xl/workbook.xml').async('string');
+ let relsXml=await zip.file('xl/_rels/workbook.xml.rels').async('string');
+ let doc=new DOMParser().parseFromString(wbXml,'text/xml');
+ let rels=new DOMParser().parseFromString(relsXml,'text/xml'),alvo=null;
+ doc.querySelectorAll('sheet').forEach(s=>{if(s.getAttribute('name')==nomeAba){
+  let rid=s.getAttribute('r:id');
+  rels.querySelectorAll('Relationship').forEach(r=>{if(r.getAttribute('Id')==rid)alvo=r.getAttribute('Target')})}});
+ if(!alvo)throw new Error('aba '+nomeAba+' não encontrada');
+ let caminho=alvo.startsWith('/')?alvo.slice(1):('xl/'+alvo.replace(/^\.\//,''));
+ let sd=new DOMParser().parseFromString(await zip.file(caminho).async('string'),'text/xml');
+ return {doc,sd,caminho};
+}
+function definirCelula(sd,ref,valor,ehData){
+ const NS=sd.documentElement.namespaceURI;let c=null;
+ sd.querySelectorAll('c').forEach(el=>{if(el.getAttribute('r')==ref)c=el});
+ if(!c){let num=ref.replace(/\D/g,''),linha=null;
+  sd.querySelectorAll('row').forEach(r=>{if(r.getAttribute('r')==num)linha=r});
+  if(!linha)return false;
+  c=sd.createElementNS(NS,'c');c.setAttribute('r',ref);linha.appendChild(c)}
+ c.removeAttribute('t');while(c.firstChild)c.removeChild(c.firstChild);
+ if(valor!==''&&valor!=null){
+  if(ehData){let v=sd.createElementNS(NS,'v');v.textContent=valor;c.appendChild(v)}
+  else{c.setAttribute('t','inlineStr');let is=sd.createElementNS(NS,'is'),t=sd.createElementNS(NS,'t');
+   t.textContent=String(valor);is.appendChild(t);c.appendChild(is)}}
+ return true;
+}
+function serialData(iso){let p=iso.split('-').map(Number);
+ return Math.round(Date.UTC(p[0],p[1]-1,p[2])/86400000)+25569}
 async function exportarExcel(){
  let modelo=await ler('modeloXlsx');
  if(!modelo)return alert('Importe a planilha gerencial uma vez nessa versão, pra guardar o modelo');
  try{
   let zip=await JSZip.loadAsync(modelo);
-  let wbXml=await zip.file('xl/workbook.xml').async('string');
-  let relsXml=await zip.file('xl/_rels/workbook.xml.rels').async('string');
-  let doc=new DOMParser().parseFromString(wbXml,'text/xml');
-  let rels=new DOMParser().parseFromString(relsXml,'text/xml');
-  let alvo=null;
-  doc.querySelectorAll('sheet').forEach(s=>{
-   if(s.getAttribute('name')=='EQUIPAMENTOS'){
-    let rid=s.getAttribute('r:id');
-    rels.querySelectorAll('Relationship').forEach(r=>{
-     if(r.getAttribute('Id')==rid)alvo=r.getAttribute('Target')});
-   }});
-  if(!alvo)throw new Error('aba EQUIPAMENTOS não encontrada');
-  let caminho=alvo.startsWith('/')?alvo.slice(1):('xl/'+alvo.replace(/^\.\//,''));
-  let sheetXml=await zip.file(caminho).async('string');
-  let sd=new DOMParser().parseFromString(sheetXml,'text/xml');
-  const NS=sd.documentElement.namespaceURI;
-  function celula(ref,valor){
-   let c=null;
-   sd.querySelectorAll('c').forEach(el=>{if(el.getAttribute('r')==ref)c=el});
-   if(!c){
-    let numLinha=ref.replace(/\D/g,''),linha=null;
-    sd.querySelectorAll('row').forEach(r=>{if(r.getAttribute('r')==numLinha)linha=r});
-    if(!linha)return;
-    c=sd.createElementNS(NS,'c');c.setAttribute('r',ref);linha.appendChild(c);
-   }
-   c.removeAttribute('t');
-   while(c.firstChild)c.removeChild(c.firstChild);
-   if(valor!==''&&valor!=null){
-    c.setAttribute('t','inlineStr');
-    let is=sd.createElementNS(NS,'is'),t=sd.createElementNS(NS,'t');
-    t.textContent=String(valor);is.appendChild(t);c.appendChild(is);
-   }
-  }
-  equipamentos.forEach(x=>{
-   let l=x.linhaPlanilha;
-   celula('A'+l,x.area);celula('B'+l,x.desc);celula('C'+l,x.tag);
-   celula('D'+l,x.rodizio);celula('E'+l,x.class);
+  let eq=await abrirAbaXml(zip,'EQUIPAMENTOS');
+  equipamentos.forEach(x=>{let l=x.linhaPlanilha;
+   definirCelula(eq.sd,'A'+l,x.area);definirCelula(eq.sd,'B'+l,x.desc);
+   definirCelula(eq.sd,'C'+l,x.tag);definirCelula(eq.sd,'D'+l,x.rodizio);
+   definirCelula(eq.sd,'E'+l,x.class)});
+  zip.file(eq.caminho,new XMLSerializer().serializeToString(eq.sd));
+  // apontamentos na Cumprimento rota: F situação, I data, J justificativa, L categoria
+  let cr=await abrirAbaXml(zip,'Cumprimento rota');
+  let linhasCR=(abas['Cumprimento rota']||[]).map((r,i)=>({r,linha:i+1})).slice(9);
+  let gravados=0,semLinha=0;
+  Object.values(apontamentos).flat().forEach(ap=>{
+   if(!ap.data||!ap.situacao)return;
+   let mesAp=ap.data.slice(0,7);
+   let alvo=linhasCR.find(o=>String(o.r[2]).trim()==ap.tag&&o.r[10]&&
+    (typeof o.r[10]=='number'
+     ?new Date(Math.round((o.r[10]-25569)*86400000)).toISOString().slice(0,7)==mesAp
+     :String(o.r[10]).slice(0,7)==mesAp));
+   if(!alvo){semLinha++;return}
+   let l=alvo.linha;
+   definirCelula(cr.sd,'F'+l,ap.situacao);
+   definirCelula(cr.sd,'I'+l,serialData(ap.data),true);
+   definirCelula(cr.sd,'J'+l,ap.justificativa||'');
+   definirCelula(cr.sd,'L'+l,ap.categoria||'Medição');
+   gravados++;
   });
-  zip.file(caminho,new XMLSerializer().serializeToString(sd));
-  // força o Excel a recalcular fórmulas e gráfico ao abrir
-  let calc=doc.querySelector('calcPr');
-  if(!calc){calc=doc.createElementNS(doc.documentElement.namespaceURI,'calcPr');doc.documentElement.appendChild(calc)}
+  zip.file(cr.caminho,new XMLSerializer().serializeToString(cr.sd));
+  let calc=eq.doc.querySelector('calcPr');
+  if(!calc){calc=eq.doc.createElementNS(eq.doc.documentElement.namespaceURI,'calcPr');eq.doc.documentElement.appendChild(calc)}
   calc.setAttribute('fullCalcOnLoad','1');
-  zip.file('xl/workbook.xml',new XMLSerializer().serializeToString(doc));
+  zip.file('xl/workbook.xml',new XMLSerializer().serializeToString(eq.doc));
   let blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   baixar(blob,'Preditiva_Gerencial_atualizada.xlsx');
+  alert('Gerencial gerada. Apontamentos gravados na Cumprimento rota: '+gravados+
+   (semLinha?'. Sem linha no mês da planilha: '+semLinha:''));
  }catch(e){alert('Erro ao gerar: '+e.message)}
 }
 function exportarBackup(){
- let dados={versao:3,equipamentos,abas,apontamentos};
- baixar(new Blob([JSON.stringify(dados)],{type:'application/json'}),'backup-preditiva.json');
+ baixar(new Blob([JSON.stringify({versao:4,equipamentos,abas,apontamentos})],{type:'application/json'}),'backup-preditiva.json');
 }
 async function importarBackup(input){
  let f=input.files[0];if(!f)return;
- try{
-  let dados=JSON.parse(await f.text());
-  if(!dados.equipamentos)throw 0;
+ try{let dados=JSON.parse(await f.text());if(!dados.equipamentos)throw 0;
   equipamentos=dados.equipamentos;abas=dados.abas||{};apontamentos=dados.apontamentos||{};
-  preparar();await persistir();await salvar('abas',abas);
-  montarAreas();mostrar();alert('Backup importado: '+equipamentos.length+' equipamentos');
+  preparar();await persistir();await salvar('abas',abas);montarAreas();mostrar();
+  alert('Backup importado: '+equipamentos.length+' equipamentos');
  }catch(e){alert('Arquivo de backup inválido')}
  input.value='';
 }
