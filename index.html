@@ -126,6 +126,29 @@ function noMes(x){if(x.class=='Hibernado')return false;
 function feitoNoMes(x){let a=new Date(),p=a.getFullYear()+'-'+String(a.getMonth()+1).padStart(2,'0');
  return (apontamentos[chave(x)]||[]).some(ap=>String(ap.data).startsWith(p))}
 function fichasDe(x){return fichas[x.id]||[]}
+function sincronizarFichas(){
+ let criados=0;
+ Object.keys(fichas).forEach(id=>{
+  let x=equipamentos.find(e=>e.id==id);
+  if(!x)return;
+  apontamentos[id]=apontamentos[id]||[];
+  (fichas[id]||[]).forEach(f=>{
+   if(!f.data)return;
+   let mes=f.data.slice(0,7);
+   if(apontamentos[id].some(ap=>String(ap.data).startsWith(mes)))return;
+   let situacao=f.situacao=='Não medido'?'Não medido':'Medido';
+   let ap=novoAp(x,f.data,situacao,
+    situacao=='Não medido'?(f.justificativa||''):'',
+    situacao=='Não medido'?(f.categoria||'Preditiva — não coletado'):'Medição',
+    f.responsavel||RESPONSAVEL_PADRAO,
+    'Gerado automaticamente pela ficha de manutenção'+(f.falha?': '+f.falha:''));
+   ap.origem='ficha';
+   apontamentos[id].push(ap);
+   criados++;
+  });
+ });
+ return criados;
+}
 function montarMesesFicha(){
  let sel=document.getElementById('fMesFicha'),atualSel=sel.value;
  let meses=[...new Set(Object.values(fichas).flat().map(f=>String(f.data||'').slice(0,7)).filter(m=>m.length==7))].sort().reverse();
@@ -365,7 +388,7 @@ async function abrirFicha(apIdx){
   tag:atual.tag,desc:atual.desc,area:atual.area,
   data:ap?ap.data:new Date().toISOString().slice(0,10),
   responsavel:ap?ap.responsavel:RESPONSAVEL_PADRAO,
-  situacao:ap?ap.situacao:'Não medido',
+  situacao:ap?ap.situacao:'Medido',
   justificativa:ap?ap.justificativa:'',categoria:ap?ap.categoria:'',
   falha:ap?ap.obs:'',criticidade:'Média',recomendacao:'',notaSAP:'',fotoFalha:null
  });
@@ -444,7 +467,7 @@ function lerFicha(){
 }
 async function salvarFicha(){
  await salvarFichaSilencioso();mostrar();
- alert('Ficha salva. Dá pra reabrir e editar depois.');
+ alert('Ficha salva e apontamento registrado. Dá pra reabrir e editar depois.');
 }
 async function excluirFicha(idx){if(!confirm('Excluir essa ficha?'))return;
  fichas[atual.id].splice(idx,1);await persistir();abrir(equipamentos.indexOf(atual))}
@@ -473,6 +496,7 @@ async function salvarFichaSilencioso(){
  let f=lerFicha();fichas[fichaEquipId]=fichas[fichaEquipId]||[];
  if(fichaIdx!==null)fichas[fichaEquipId][fichaIdx]=f;
  else{fichas[fichaEquipId].push(f);fichaIdx=fichas[fichaEquipId].length-1}
+ sincronizarFichas();
  await persistir();
 }
 function quebrarTexto(ctx,texto,largura){
@@ -746,7 +770,7 @@ async function exportarBackupCompleto(){
 async function restaurarDados(dados){
  if(!dados.equipamentos)throw new Error('sem equipamentos');
  equipamentos=dados.equipamentos;abas=dados.abas||{};apontamentos=dados.apontamentos||{};fichas=dados.fichas||{};
- preparar();await persistir();await salvar('abas',abas);
+ preparar();sincronizarFichas();await persistir();await salvar('abas',abas);
 }
 async function importarBackup(input){
  let f=input.files[0];if(!f)return;
@@ -816,6 +840,7 @@ function salvarFoto(input){
 }
 (async()=>{equipamentos=await ler('equipamentos')||[];abas=await ler('abas')||{};
  apontamentos=await ler('apontamentos')||{};fichas=await ler('fichas')||{};
- preparar();await atualizarFotosIds();montarAreas();mostrar()})();
+ preparar();if(sincronizarFichas())await persistir();
+ await atualizarFotosIds();montarAreas();mostrar()})();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
