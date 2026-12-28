@@ -21,7 +21,7 @@ button.mini{width:auto;padding:8px 14px;font-size:14px;margin-right:6px}
 .card.hibernado{background:#e0e0e0;opacity:.75}.card.hibernado .tag{color:#616161}
 .card.duplicado{border:3px solid #ef6c00}.card.excecao{border:3px solid #c62828;background:#ffebee}
 .small{color:#444;font-size:14px;margin-top:3px}.badge{display:inline-block;padding:3px 8px;border-radius:20px;background:#ffe082;font-size:12px;font-weight:bold;margin-top:6px;margin-right:4px}
-.hib{background:#bdbdbd}.ches{background:#a5d6a7}.feito{background:#90caf9}.dup{background:#ffcc80}.exc{background:#ef9a9a}.novo{background:#ce93d8}
+.hib{background:#bdbdbd}.ches{background:#a5d6a7}.feito{background:#90caf9}.dup{background:#ffcc80}.exc{background:#ef9a9a}.novo{background:#ce93d8}.comfoto{background:#c5e1a5}
 #detalhe,#telaFicha{position:fixed;inset:0;background:#fff;overflow:auto;padding:16px;display:none;z-index:9}
 #telaFicha{z-index:10}
 #detalhe .caixa,#telaFicha .caixa{max-width:800px;margin:auto}
@@ -41,10 +41,11 @@ label{font-size:14px;font-weight:bold;color:#333}
 <div class="botoes">
 <button onclick="importar()">📥 Importar planilha gerencial</button>
 <button class="sec" onclick="exportarExcel()">📤 Exportar gerencial atualizada</button>
-<button class="sec" onclick="exportarBackup()">💾 Exportar backup (celular ⇄ Windows)</button>
-<button class="sec" onclick="document.getElementById('arqBackup').click()">♻️ Importar backup</button>
+<button class="sec" onclick="exportarBackup()">💾 Backup leve, sem fotos (celular ⇄ Windows)</button>
+<button class="sec" onclick="exportarBackupCompleto()">📦 Backup completo com fotos (.zip)</button>
+<button class="sec" onclick="document.getElementById('arqBackup').click()">♻️ Importar backup (.json ou .zip)</button>
 </div>
-<input type="file" id="arqBackup" accept=".json" style="display:none" onchange="importarBackup(this)">
+<input type="file" id="arqBackup" accept=".json,.zip" style="display:none" onchange="importarBackup(this)">
 <button class="verde" onclick="alternarFechamento()">🧾 Modo fechamento (exceções + Normal em massa)</button>
 <button class="laranja" onclick="abrirNovo()">➕ Novo equipamento (cadastrar em campo)</button>
 <div id="painelFechamento">
@@ -70,6 +71,7 @@ Depois lance Normal em todos os restantes pendentes da lista. Por fim, trate as 
 </select>
 </div>
 <label class="check"><input type="checkbox" id="soPendentes" onchange="if(!this.checked)soExcecoes=false;mostrar()"> Só pendentes do mês</label>
+<label class="check"><input type="checkbox" id="semFoto" onchange="mostrar()"> 📷 Só sem foto</label>
 <div id="lista"></div>
 </main>
 <div id="detalhe"></div>
@@ -79,6 +81,7 @@ Depois lance Normal em todos os restantes pendentes da lista. Por fim, trate as 
 let equipamentos=[],abas={},apontamentos={},fichas={},atual=null,abaAtual='prog',editandoAp=null;
 let modoFechamento=false,excecoes=new Set(),ultimoLote=null,soExcecoes=false;
 let fichaEquipId=null,fichaIdx=null,fichaFoto=null,fichaFotoFalha=null;
+let fotosIds=new Set();
 const RESPONSAVEL_PADRAO='Allan de Souza Scheiner';
 const JUSTIFICATIVAS=['Sem nível para operar','Equipamento desligado','Fora de operação','Manutenção — Nota SAP','Acesso indisponível','Condição insegura','Carregamento de carreta','Baixa eficiência'];
 const CATEGORIAS=['Medição','Operação — rodízio','Operação — equipamento desligado','Manutenção — Nota SAP','Preditiva — não coletado','Extra'];
@@ -92,6 +95,12 @@ r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 async function salvar(k,v){let d=await db();d.transaction('kv','readwrite').objectStore('kv').put(v,k)}
 async function ler(k){let d=await db();return new Promise(res=>{let q=d.transaction('kv').objectStore('kv').get(k);
 q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})}
+async function lerChaves(){let d=await db();return new Promise(res=>{let q=d.transaction('kv').objectStore('kv').getAllKeys();
+q.onsuccess=()=>res(q.result||[]);q.onerror=()=>res([])})}
+async function atualizarFotosIds(){
+ let chaves=await lerChaves();
+ fotosIds=new Set(chaves.filter(k=>String(k).startsWith('foto_')).map(k=>String(k).slice(5)));
+}
 function preparar(){
  equipamentos.forEach((x,i)=>{x.id=x.id||('eq'+i);x.linhaPlanilha=x.linhaPlanilha||(i+2);
   x.area=corrigirArea(x.area);if(!x.rodizio)x.rodizio='PI';x.class=x.class||''});
@@ -127,15 +136,19 @@ function listaFiltrada(){
  if(abaAtual=='prog')base=base.filter(noMes);
  if(abaAtual=='pend')base=base.filter(x=>dups.has(x.tag));
  if(document.getElementById('soPendentes').checked)base=base.filter(x=>noMes(x)&&!feitoNoMes(x));
+ if(document.getElementById('semFoto').checked)base=base.filter(x=>!fotosIds.has(x.id));
  if(soExcecoes)base=base.filter(x=>excecoes.has(x.id)&&!feitoNoMes(x));
  return base.filter(x=>(x.tag+' '+x.desc+' '+x.area).toLowerCase().includes(b)&&(!a||x.area==a)&&(!c||(c=='SEM'?!x.class:x.class==c)));
 }
 function mostrar(){
  let lista=listaFiltrada(),dups=tagsDuplicadas();
  let hib=equipamentos.filter(x=>x.class=='Hibernado').length;
+ let ativos=equipamentos.filter(x=>x.class!='Hibernado');
+ let comFoto=ativos.filter(x=>fotosIds.has(x.id)).length;
  let prog=equipamentos.filter(noMes),feitos=prog.filter(feitoNoMes).length;
- document.getElementById('total').textContent='Base '+equipamentos.length+' • Ativos '+(equipamentos.length-hib)+
-  ' • 🌙 Hibernados '+hib+' • Mês: '+feitos+'/'+prog.length+' feitos • Pendentes '+(prog.length-feitos);
+ document.getElementById('total').textContent='Base '+equipamentos.length+' • Ativos '+ativos.length+
+  ' • 🌙 Hibernados '+hib+' • Mês: '+feitos+'/'+prog.length+' feitos • Pendentes '+(prog.length-feitos)+
+  ' • 📷 Fotos: '+comFoto+' de '+ativos.length+' ativos';
  document.getElementById('infoFechamento').textContent=excecoes.size+' exceção(ões) marcada(s)';
  document.getElementById('lista').innerHTML=lista.slice(0,300).map(x=>{
   let i=equipamentos.indexOf(x),cls=x.class=='Hibernado'?'hib':x.class.includes('Chesterton')?'ches':'';
@@ -145,6 +158,7 @@ function mostrar(){
   <div class="small">📍 ${esc(x.area)} • Rodízio: ${esc(x.rodizio)}</div>
   ${x.class?`<span class="badge ${cls}">${x.class=='Hibernado'?'🌙 ':''}${esc(x.class)}</span>`:''}
   ${x.novo?'<span class="badge novo">➕ cadastrado em campo</span>':''}
+  ${fotosIds.has(x.id)?'<span class="badge comfoto">📷 com foto</span>':''}
   ${dup?'<span class="badge dup">⚠ TAG duplicada</span>':''}
   ${exc?'<span class="badge exc">⛔ exceção</span>':''}
   ${feitoNoMes(x)?'<span class="badge feito">✔ feito no mês</span>':(n?`<span class="badge feito">✔ ${n} apontamento${n>1?'s':''}</span>`:'')}
@@ -236,7 +250,7 @@ async function abrir(i){
  <button class="sec" onclick="salvarCadastro()">💾 Salvar cadastro</button>
  ${atual.class=='Hibernado'?'<button onclick="deshibernar()">☀️ Deshibernar equipamento</button>'
   :'<button class="cinza" onclick="hibernar()">🌙 Hibernar equipamento</button>'}
- <label>Foto do equipamento</label><input type="file" accept="image/*" onchange="salvarFoto(this)">
+ <label>Foto do equipamento (tirar outra substitui a atual)</label><input type="file" accept="image/*" onchange="salvarFoto(this)">
  <h3 id="tituloAp">Novo apontamento</h3>
  <label>Data (pode ser retroativa)</label><input type="date" id="apData" value="${hoje}">
  <label>Situação</label><select id="apSituacao" onchange="atualizarFormAp()">
@@ -368,10 +382,10 @@ async function mostrarTelaFicha(f){
 function escolherFotoFalha(input){
  let f=input.files[0];if(!f)return;
  let img=new Image();img.onload=()=>{
-  let cv=document.createElement('canvas'),escala=Math.min(1,1000/img.width);
+  let cv=document.createElement('canvas'),escala=Math.min(1,800/img.width);
   cv.width=img.width*escala;cv.height=img.height*escala;
   cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
-  fichaFotoFalha=cv.toDataURL('image/jpeg',.75);
+  fichaFotoFalha=cv.toDataURL('image/jpeg',.7);
   document.getElementById('fotoFichaBox').innerHTML=
    `<img src="${fichaFotoFalha}"><p class="small">📸 Foto da falha</p>`;
  };img.src=URL.createObjectURL(f);
@@ -664,30 +678,68 @@ async function exportarExcel(){
    (criadas?'. Linhas novas criadas (mês novo): '+criadas:''));
  }catch(e){alert('Erro ao gerar: '+e.message)}
 }
+// ---------- BACKUP ----------
 function exportarBackup(){
- baixar(new Blob([JSON.stringify({versao:5,equipamentos,abas,apontamentos,fichas})],{type:'application/json'}),'backup-preditiva.json');
+ baixar(new Blob([JSON.stringify({versao:6,equipamentos,abas,apontamentos,fichas})],{type:'application/json'}),'backup-preditiva.json');
+}
+async function exportarBackupCompleto(){
+ try{
+  let zip=new JSZip();
+  zip.file('dados.json',JSON.stringify({versao:6,equipamentos,abas,apontamentos,fichas}));
+  let ids=[...fotosIds],gravadas=0;
+  for(let id of ids){
+   let foto=await ler('foto_'+id);
+   if(foto&&foto.includes(',')){zip.file('fotos/'+id+'.jpg',foto.split(',')[1],{base64:true});gravadas++}
+  }
+  let blob=await zip.generateAsync({type:'blob',compression:'STORE'});
+  baixar(blob,'backup-preditiva-completo.zip');
+  alert('Backup completo gerado com '+gravadas+' foto(s). Tamanho: '+(blob.size/1048576).toFixed(1)+' MB');
+ }catch(e){alert('Erro ao gerar backup completo: '+e.message)}
+}
+async function restaurarDados(dados){
+ if(!dados.equipamentos)throw new Error('sem equipamentos');
+ equipamentos=dados.equipamentos;abas=dados.abas||{};apontamentos=dados.apontamentos||{};fichas=dados.fichas||{};
+ preparar();await persistir();await salvar('abas',abas);
 }
 async function importarBackup(input){
  let f=input.files[0];if(!f)return;
- try{let dados=JSON.parse(await f.text());if(!dados.equipamentos)throw 0;
-  equipamentos=dados.equipamentos;abas=dados.abas||{};apontamentos=dados.apontamentos||{};fichas=dados.fichas||{};
-  preparar();await persistir();await salvar('abas',abas);montarAreas();mostrar();
-  alert('Backup importado: '+equipamentos.length+' equipamentos');
- }catch(e){alert('Arquivo de backup inválido')}
+ try{
+  if(f.name.toLowerCase().endsWith('.zip')){
+   let zip=await JSZip.loadAsync(f);
+   let dados=JSON.parse(await zip.file('dados.json').async('string'));
+   await restaurarDados(dados);
+   let nomes=Object.keys(zip.files).filter(n=>n.startsWith('fotos/')&&n.endsWith('.jpg'));
+   let restauradas=0;
+   for(let nome of nomes){
+    let id=nome.slice(6,-4);
+    let b64=await zip.file(nome).async('base64');
+    await salvar('foto_'+id,'data:image/jpeg;base64,'+b64);
+    restauradas++;
+   }
+   await atualizarFotosIds();montarAreas();mostrar();
+   alert('Backup completo importado: '+equipamentos.length+' equipamentos e '+restauradas+' foto(s) restauradas');
+  }else{
+   let dados=JSON.parse(await f.text());
+   await restaurarDados(dados);
+   montarAreas();mostrar();
+   alert('Backup importado: '+equipamentos.length+' equipamentos');
+  }
+ }catch(e){alert('Arquivo de backup inválido: '+e.message)}
  input.value='';
 }
 function salvarFoto(input){
  let f=input.files[0];if(!f)return;
  let img=new Image();img.onload=async()=>{
-  let cv=document.createElement('canvas'),escala=Math.min(1,1000/img.width);
+  let cv=document.createElement('canvas'),escala=Math.min(1,800/img.width);
   cv.width=img.width*escala;cv.height=img.height*escala;
   cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
-  await salvar('foto_'+atual.id,cv.toDataURL('image/jpeg',.75));
+  await salvar('foto_'+atual.id,cv.toDataURL('image/jpeg',.7));
+  fotosIds.add(atual.id);
   alert('Foto salva offline');abrir(equipamentos.indexOf(atual));
  };img.src=URL.createObjectURL(f);
 }
 (async()=>{equipamentos=await ler('equipamentos')||[];abas=await ler('abas')||{};
  apontamentos=await ler('apontamentos')||{};fichas=await ler('fichas')||{};
- preparar();montarAreas();mostrar()})();
+ preparar();await atualizarFotosIds();montarAreas();mostrar()})();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
