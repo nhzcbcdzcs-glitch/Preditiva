@@ -21,7 +21,7 @@ button.mini{width:auto;padding:8px 14px;font-size:14px;margin-right:6px}
 .card.hibernado{background:#e0e0e0;opacity:.75}.card.hibernado .tag{color:#616161}
 .card.duplicado{border:3px solid #ef6c00}.card.excecao{border:3px solid #c62828;background:#ffebee}
 .small{color:#444;font-size:14px;margin-top:3px}.badge{display:inline-block;padding:3px 8px;border-radius:20px;background:#ffe082;font-size:12px;font-weight:bold;margin-top:6px;margin-right:4px}
-.hib{background:#bdbdbd}.ches{background:#a5d6a7}.feito{background:#90caf9}.dup{background:#ffcc80}.exc{background:#ef9a9a}.novo{background:#ce93d8}.comfoto{background:#c5e1a5}
+.hib{background:#bdbdbd}.ches{background:#a5d6a7}.feito{background:#90caf9}.dup{background:#ffcc80}.exc{background:#ef9a9a}.novo{background:#ce93d8}.comfoto{background:#c5e1a5}.comficha{background:#ffccbc}
 #detalhe,#telaFicha{position:fixed;inset:0;background:#fff;overflow:auto;padding:16px;display:none;z-index:9}
 #telaFicha{z-index:10}
 #detalhe .caixa,#telaFicha .caixa{max-width:800px;margin:auto}
@@ -33,6 +33,7 @@ label{font-size:14px;font-weight:bold;color:#333}
  #lista{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
  .botoes{grid-template-columns:repeat(2,1fr)}
  .filtros{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px}
+ .filtros2{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 }
 </style></head><body>
 <header><h1>Preditiva Unipar</h1><div id="total">Importe a planilha pra começar</div></header>
@@ -72,8 +73,16 @@ Depois lance Normal em todos os restantes pendentes da lista. Por fim, trate as 
 <option value="">Todas as classificações</option><option>Hibernado</option><option>Chesterton</option><option>Combustão</option><option>Chesterton + Combustão</option><option value="SEM">Sem classificação</option>
 </select>
 </div>
+<div class="filtros2">
+<select id="fFoto" onchange="mostrar()">
+<option value="">📷 Foto: todas</option><option value="COM">📷 Com foto</option><option value="SEM">📷 Sem foto</option>
+</select>
+<select id="fFicha" onchange="mostrar()">
+<option value="">📋 Ficha: todas</option><option value="COM">📋 Com ficha</option><option value="SEM">📋 Sem ficha</option>
+</select>
+<select id="fMesFicha" onchange="mostrar()"><option value="">🗓️ Mês da ficha: todos</option></select>
+</div>
 <label class="check"><input type="checkbox" id="soPendentes" onchange="if(!this.checked)soExcecoes=false;mostrar()"> Só pendentes do mês</label>
-<label class="check"><input type="checkbox" id="semFoto" onchange="mostrar()"> 📷 Só sem foto</label>
 <div id="lista"></div>
 </main>
 <div id="detalhe"></div>
@@ -116,6 +125,15 @@ function noMes(x){if(x.class=='Hibernado')return false;
  if(r=='PI')return true;if(r=='P')return mes%2==0;if(r=='I')return mes%2==1;return true}
 function feitoNoMes(x){let a=new Date(),p=a.getFullYear()+'-'+String(a.getMonth()+1).padStart(2,'0');
  return (apontamentos[chave(x)]||[]).some(ap=>String(ap.data).startsWith(p))}
+function fichasDe(x){return fichas[x.id]||[]}
+function montarMesesFicha(){
+ let sel=document.getElementById('fMesFicha'),atualSel=sel.value;
+ let meses=[...new Set(Object.values(fichas).flat().map(f=>String(f.data||'').slice(0,7)).filter(m=>m.length==7))].sort().reverse();
+ let nomes=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+ sel.innerHTML='<option value="">🗓️ Mês da ficha: todos</option>'+
+  meses.map(m=>`<option value="${m}">🗓️ ${nomes[+m.slice(5)-1]}/${m.slice(0,4)}</option>`).join('');
+ sel.value=meses.includes(atualSel)?atualSel:'';
+}
 async function importar(){
  let f=document.getElementById('arquivo').files[0];
  if(!f)return alert('Selecione a planilha primeiro');
@@ -134,38 +152,50 @@ function trocarAba(a){abaAtual=a;
  document.getElementById('aba'+(a=='prog'?'Prog':a=='geral'?'Geral':'Pend')).classList.add('ativa');mostrar()}
 function listaFiltrada(){
  let b=document.getElementById('busca').value.toLowerCase(),a=document.getElementById('fArea').value,
- c=document.getElementById('fClass').value,dups=tagsDuplicadas(),base=equipamentos;
+ c=document.getElementById('fClass').value,fFoto=document.getElementById('fFoto').value,
+ fFicha=document.getElementById('fFicha').value,fMes=document.getElementById('fMesFicha').value,
+ dups=tagsDuplicadas(),base=equipamentos;
  if(abaAtual=='prog')base=base.filter(noMes);
  if(abaAtual=='pend')base=base.filter(x=>dups.has(x.tag));
  if(document.getElementById('soPendentes').checked)base=base.filter(x=>noMes(x)&&!feitoNoMes(x));
- if(document.getElementById('semFoto').checked)base=base.filter(x=>!fotosIds.has(x.id));
+ if(fFoto=='COM')base=base.filter(x=>fotosIds.has(x.id));
+ if(fFoto=='SEM')base=base.filter(x=>!fotosIds.has(x.id));
+ if(fFicha=='COM')base=base.filter(x=>fichasDe(x).length>0);
+ if(fFicha=='SEM')base=base.filter(x=>fichasDe(x).length==0);
+ if(fMes)base=base.filter(x=>fichasDe(x).some(f=>String(f.data||'').startsWith(fMes)));
  if(soExcecoes)base=base.filter(x=>excecoes.has(x.id)&&!feitoNoMes(x));
  return base.filter(x=>(x.tag+' '+x.desc+' '+x.area).toLowerCase().includes(b)&&(!a||x.area==a)&&(!c||(c=='SEM'?!x.class:x.class==c)));
 }
 function mostrar(){
+ montarMesesFicha();
  let lista=listaFiltrada(),dups=tagsDuplicadas();
  let hib=equipamentos.filter(x=>x.class=='Hibernado').length;
  let ativos=equipamentos.filter(x=>x.class!='Hibernado');
  let comFoto=ativos.filter(x=>fotosIds.has(x.id)).length;
+ let totalFichas=Object.values(fichas).flat().length;
  let prog=equipamentos.filter(noMes),feitos=prog.filter(feitoNoMes).length;
  document.getElementById('total').textContent='Base '+equipamentos.length+' • Ativos '+ativos.length+
   ' • 🌙 Hibernados '+hib+' • Mês: '+feitos+'/'+prog.length+' feitos • Pendentes '+(prog.length-feitos)+
-  ' • 📷 Fotos: '+comFoto+' de '+ativos.length+' ativos';
+  ' • 📷 Fotos: '+comFoto+' de '+ativos.length+' ativos • 📋 Fichas: '+totalFichas;
  document.getElementById('infoFechamento').textContent=excecoes.size+' exceção(ões) marcada(s)';
  document.getElementById('lista').innerHTML=lista.slice(0,300).map(x=>{
   let i=equipamentos.indexOf(x),cls=x.class=='Hibernado'?'hib':x.class.includes('Chesterton')?'ches':'';
   let n=(apontamentos[chave(x)]||[]).length,dup=dups.has(x.tag),exc=excecoes.has(x.id);
+  let nf=fichasDe(x).length;
+  let ultimaFicha=nf?fichasDe(x).map(f=>f.data).sort().pop():'';
   return `<div class="card ${x.class=='Hibernado'?'hibernado':''} ${dup?'duplicado':''} ${exc?'excecao':''}" onclick="clicarCard(${i})">
   <div class="tag">${esc(x.tag)}</div><div class="small">${esc(x.desc)}</div>
   <div class="small">📍 ${esc(x.area)} • Rodízio: ${esc(x.rodizio)}</div>
   ${x.class?`<span class="badge ${cls}">${x.class=='Hibernado'?'🌙 ':''}${esc(x.class)}</span>`:''}
   ${x.novo?'<span class="badge novo">➕ cadastrado em campo</span>':''}
   ${fotosIds.has(x.id)?'<span class="badge comfoto">📷 com foto</span>':''}
+  ${nf?`<span class="badge comficha">📋 ${nf} ficha${nf>1?'s':''} • última ${dataBR(ultimaFicha)}</span>`:''}
   ${dup?'<span class="badge dup">⚠ TAG duplicada</span>':''}
   ${exc?'<span class="badge exc">⛔ exceção</span>':''}
   ${feitoNoMes(x)?'<span class="badge feito">✔ feito no mês</span>':(n?`<span class="badge feito">✔ ${n} apontamento${n>1?'s':''}</span>`:'')}
   ${!feitoNoMes(x)&&x.class!='Hibernado'?`<br><button class="mini verde" onclick="event.stopPropagation();okDireto(${i})">✔ OK</button>`:''}
   </div>`}).join('')+(lista.length>300?'<p>Mostrando 300. Use a busca ou filtro.</p>':'')
+  +(!lista.length?'<p>Nenhum equipamento com esses filtros.</p>':'')
   +(abaAtual=='pend'&&!lista.length?'<p>🎉 Nenhuma duplicidade pendente.</p>':'')
   +(soExcecoes&&!lista.length?'<p>🎉 Exceções tratadas. Desmarque "Só pendentes do mês" pra voltar à lista completa.</p>':'');
 }
@@ -413,7 +443,7 @@ function lerFicha(){
   fotoFalha:fichaFotoFalha};
 }
 async function salvarFicha(){
- await salvarFichaSilencioso();
+ await salvarFichaSilencioso();mostrar();
  alert('Ficha salva. Dá pra reabrir e editar depois.');
 }
 async function excluirFicha(idx){if(!confirm('Excluir essa ficha?'))return;
