@@ -44,7 +44,9 @@ label{font-size:14px;font-weight:bold;color:#333}
 <button class="sec" onclick="exportarBackup()">💾 Backup leve, sem fotos (celular ⇄ Windows)</button>
 <button class="sec" onclick="exportarBackupCompleto()">📦 Backup completo com fotos (.zip)</button>
 <button class="sec" onclick="document.getElementById('arqBackup').click()">♻️ Importar backup (.json ou .zip)</button>
+<button class="sec" onclick="otimizarFotos()">🗜️ Otimizar fotos (deixar mais leves)</button>
 </div>
+<div id="areaCompartilhar"></div>
 <input type="file" id="arqBackup" accept=".json,.zip" style="display:none" onchange="importarBackup(this)">
 <button class="verde" onclick="alternarFechamento()">🧾 Modo fechamento (exceções + Normal em massa)</button>
 <button class="laranja" onclick="abrirNovo()">➕ Novo equipamento (cadastrar em campo)</button>
@@ -81,7 +83,7 @@ Depois lance Normal em todos os restantes pendentes da lista. Por fim, trate as 
 let equipamentos=[],abas={},apontamentos={},fichas={},atual=null,abaAtual='prog',editandoAp=null;
 let modoFechamento=false,excecoes=new Set(),ultimoLote=null,soExcecoes=false;
 let fichaEquipId=null,fichaIdx=null,fichaFoto=null,fichaFotoFalha=null;
-let fotosIds=new Set();
+let fotosIds=new Set(),ultimoArquivo=null,ultimoNome='';
 const RESPONSAVEL_PADRAO='Allan de Souza Scheiner';
 const JUSTIFICATIVAS=['Sem nível para operar','Equipamento desligado','Fora de operação','Manutenção — Nota SAP','Acesso indisponível','Condição insegura','Carregamento de carreta','Baixa eficiência'];
 const CATEGORIAS=['Medição','Operação — rodízio','Operação — equipamento desligado','Manutenção — Nota SAP','Preditiva — não coletado','Extra'];
@@ -385,7 +387,7 @@ function escolherFotoFalha(input){
   let cv=document.createElement('canvas'),escala=Math.min(1,800/img.width);
   cv.width=img.width*escala;cv.height=img.height*escala;
   cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
-  fichaFotoFalha=cv.toDataURL('image/jpeg',.7);
+  fichaFotoFalha=cv.toDataURL('image/jpeg',.65);
   document.getElementById('fotoFichaBox').innerHTML=
    `<img src="${fichaFotoFalha}"><p class="small">📸 Foto da falha</p>`;
  };img.src=URL.createObjectURL(f);
@@ -559,6 +561,21 @@ async function salvarNovo(){
 }
 // ---------- EXPORTAÇÃO ----------
 function baixar(blob,nome){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+function prepararCompartilhar(blob,nome){
+ ultimoArquivo=blob;ultimoNome=nome;
+ document.getElementById('areaCompartilhar').innerHTML=
+  `<button class="verde" onclick="compartilharUltimo()">💬 Compartilhar ${esc(nome)} (${(blob.size/1048576).toFixed(1)} MB)</button>
+   <button class="sec" onclick="baixar(ultimoArquivo,ultimoNome)">⬇️ Baixar ${esc(nome)}</button>`;
+ document.getElementById('areaCompartilhar').scrollIntoView({behavior:'smooth'});
+}
+async function compartilharUltimo(){
+ if(!ultimoArquivo)return;
+ let arquivo=new File([ultimoArquivo],ultimoNome,{type:ultimoArquivo.type||'application/octet-stream'});
+ if(navigator.canShare&&navigator.canShare({files:[arquivo]})){
+  try{await navigator.share({files:[arquivo]});return}catch(e){if(e.name=='AbortError')return}
+ }
+ baixar(ultimoArquivo,ultimoNome);
+}
 async function abrirAbaXml(zip,nomeAba){
  let wbXml=await zip.file('xl/workbook.xml').async('string');
  let relsXml=await zip.file('xl/_rels/workbook.xml.rels').async('string');
@@ -673,14 +690,14 @@ async function exportarExcel(){
   calc.setAttribute('fullCalcOnLoad','1');
   zip.file('xl/workbook.xml',new XMLSerializer().serializeToString(eq.doc));
   let blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
-  baixar(blob,'Preditiva_Gerencial_atualizada.xlsx');
-  alert('Gerencial gerada. Apontamentos gravados na Cumprimento rota: '+gravados+
-   (criadas?'. Linhas novas criadas (mês novo): '+criadas:''));
+  prepararCompartilhar(blob,'Preditiva_Gerencial_atualizada.xlsx');
+  alert('Gerencial gerada. Apontamentos gravados: '+gravados+(criadas?'. Linhas novas: '+criadas:'')+'. Agora toca em Compartilhar ou Baixar.');
  }catch(e){alert('Erro ao gerar: '+e.message)}
 }
 // ---------- BACKUP ----------
 function exportarBackup(){
- baixar(new Blob([JSON.stringify({versao:6,equipamentos,abas,apontamentos,fichas})],{type:'application/json'}),'backup-preditiva.json');
+ let blob=new Blob([JSON.stringify({versao:6,equipamentos,abas,apontamentos,fichas})],{type:'application/json'});
+ prepararCompartilhar(blob,'backup-preditiva.json');
 }
 async function exportarBackupCompleto(){
  try{
@@ -692,8 +709,8 @@ async function exportarBackupCompleto(){
    if(foto&&foto.includes(',')){zip.file('fotos/'+id+'.jpg',foto.split(',')[1],{base64:true});gravadas++}
   }
   let blob=await zip.generateAsync({type:'blob',compression:'STORE'});
-  baixar(blob,'backup-preditiva-completo.zip');
-  alert('Backup completo gerado com '+gravadas+' foto(s). Tamanho: '+(blob.size/1048576).toFixed(1)+' MB');
+  prepararCompartilhar(blob,'backup-preditiva-completo.zip');
+  alert('Backup completo pronto com '+gravadas+' foto(s), '+(blob.size/1048576).toFixed(1)+' MB. Agora toca no botão verde Compartilhar.');
  }catch(e){alert('Erro ao gerar backup completo: '+e.message)}
 }
 async function restaurarDados(dados){
@@ -727,13 +744,42 @@ async function importarBackup(input){
  }catch(e){alert('Arquivo de backup inválido: '+e.message)}
  input.value='';
 }
+function recomprimir(dataUrl){
+ return new Promise(res=>{
+  let img=new Image();
+  img.onload=()=>{
+   let cv=document.createElement('canvas'),escala=Math.min(1,800/img.width);
+   cv.width=img.width*escala;cv.height=img.height*escala;
+   cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+   res(cv.toDataURL('image/jpeg',.65));
+  };
+  img.onerror=()=>res(dataUrl);
+  img.src=dataUrl;
+ });
+}
+async function otimizarFotos(){
+ let ids=[...fotosIds];
+ if(!ids.length)return alert('Nenhuma foto pra otimizar');
+ if(!confirm('Otimizar '+ids.length+' foto(s)? Elas ficam mais leves, sem perder a identificação.'))return;
+ let antes=0,depois=0,feitas=0;
+ for(let id of ids){
+  let foto=await ler('foto_'+id);
+  if(!foto)continue;
+  antes+=foto.length;
+  let nova=await recomprimir(foto);
+  if(nova.length<foto.length)await salvar('foto_'+id,nova);
+  depois+=Math.min(nova.length,foto.length);
+  feitas++;
+ }
+ alert(feitas+' foto(s) otimizadas. Antes: '+(antes*3/4/1048576).toFixed(1)+' MB. Depois: '+(depois*3/4/1048576).toFixed(1)+' MB.');
+}
 function salvarFoto(input){
  let f=input.files[0];if(!f)return;
  let img=new Image();img.onload=async()=>{
   let cv=document.createElement('canvas'),escala=Math.min(1,800/img.width);
   cv.width=img.width*escala;cv.height=img.height*escala;
   cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
-  await salvar('foto_'+atual.id,cv.toDataURL('image/jpeg',.7));
+  await salvar('foto_'+atual.id,cv.toDataURL('image/jpeg',.65));
   fotosIds.add(atual.id);
   alert('Foto salva offline');abrir(equipamentos.indexOf(atual));
  };img.src=URL.createObjectURL(f);
