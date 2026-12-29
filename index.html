@@ -107,7 +107,7 @@ Depois lance Normal em todos os restantes pendentes da lista. Por fim, trate as 
 <label>Planilha gerencial</label>
 <input type="file" id="arquivo" accept=".xlsx,.xls">
 <button class="menuItem" onclick="importar()"><span class="micone">📥</span><span><b>Importar planilha gerencial</b><span>Atualiza a base de equipamentos</span></span><span class="seta">›</span></button>
-<button class="menuItem" onclick="exportarExcel()"><span class="micone">📤</span><span><b>Exportar gerencial atualizada</b><span>Gera a planilha com os apontamentos</span></span><span class="seta">›</span></button>
+<button class="menuItem" onclick="exportarExcel()"><span class="micone">📤</span><span><b>Exportar gerencial atualizada</b><span>Gera a planilha limpa, só com os dados do app</span></span><span class="seta">›</span></button>
 <button class="menuItem" onclick="exportarBackupCompleto()"><span class="micone">📦</span><span><b>Backup completo com fotos</b><span>Salvar em Arquivos e substituir</span></span><span class="seta">›</span></button>
 <button class="menuItem" onclick="exportarBackup()"><span class="micone">💾</span><span><b>Backup leve, sem fotos</b><span>Celular ⇄ Windows, arquivo pequeno</span></span><span class="seta">›</span></button>
 <button class="menuItem" onclick="document.getElementById('arqBackup').click()"><span class="micone">♻️</span><span><b>Importar backup</b><span>Restaurar de um arquivo salvo (.json ou .zip)</span></span><span class="seta">›</span></button>
@@ -292,9 +292,12 @@ function mostrar(){
  let comFoto=ativos.filter(x=>fotosIds.has(x.id)).length;
  let totalFichas=Object.values(fichas).flat().length;
  let totalSemNota=equipamentos.filter(semNota).length;
- let prog=equipamentos.filter(noMes),feitos=prog.filter(feitoNoMes).length;
+ let prog=equipamentos.filter(noMes);
+ let progTags=new Set(prog.map(x=>x.tag));
+ let feitosTags=new Set(prog.filter(feitoNoMes).map(x=>x.tag));
+ let totalProg=progTags.size,feitos=feitosTags.size;
  document.getElementById('total').textContent=
-  '✔ '+feitos+'/'+prog.length+' feitos • '+(prog.length-feitos)+' pendentes • 📷 '+comFoto+'/'+ativos.length+
+  '✔ '+feitos+'/'+totalProg+' feitos • '+(totalProg-feitos)+' pendentes • 📷 '+comFoto+'/'+ativos.length+
   ' fotos • 📋 '+totalFichas+' ficha'+(totalFichas==1?'':'s')+' • 📝 '+totalSemNota+' sem nota • 🌙 '+hib+' hibernados • Base '+equipamentos.length;
  document.getElementById('infoFechamento').textContent=excecoes.size+' exceção(ões) marcada(s)';
  document.getElementById('lista').innerHTML=lista.slice(0,300).map(x=>{
@@ -789,12 +792,33 @@ function definirCelula(sd,ref,valor,ehData){
 function serialData(iso){let p=iso.split('-').map(Number);
  return Math.round(Date.UTC(p[0],p[1]-1,p[2])/86400000)+25569}
 function maiorLinha(sd){let m=0;sd.querySelectorAll('row').forEach(r=>{m=Math.max(m,+r.getAttribute('r')||0)});return m}
-function criarLinhaCR(sd,numero,ap){
+function limparCumprimentoRota(sd){
+ sd.querySelectorAll('row').forEach(row=>{
+  let num=+row.getAttribute('r')||0;
+  if(num<10)return;
+  row.setAttribute('hidden','1');
+  [...row.querySelectorAll('c')].forEach(c=>{
+   let col=(c.getAttribute('r')||'').replace(/\d/g,'');
+   if(col.length==1&&col>='A'&&col<='O')row.removeChild(c);
+  });
+ });
+}
+function criarLinhaCR(sd,numero,ap,mesAtual){
  const NS=sd.documentElement.namespaceURI;
  let eq=equipamentos.find(x=>x.tag==ap.tag)||{};
  let sheetData=sd.querySelector('sheetData');
- let row=sd.createElementNS(NS,'row');row.setAttribute('r',numero);
- sheetData.appendChild(row);
+ let row=null;
+ sd.querySelectorAll('row').forEach(r=>{if(r.getAttribute('r')==String(numero))row=r});
+ if(!row){
+  row=sd.createElementNS(NS,'row');row.setAttribute('r',numero);
+  sheetData.appendChild(row);
+ }
+ [...row.querySelectorAll('c')].forEach(c=>{
+  let col=(c.getAttribute('r')||'').replace(/\d/g,'');
+  if(col.length==1&&col>='A'&&col<='O')row.removeChild(c);
+ });
+ if(ap.data.slice(0,7)==mesAtual)row.removeAttribute('hidden');
+ else row.setAttribute('hidden','1');
  let mes=ap.data.slice(0,7),primeiro=mes+'-01';
  let valores={A:corrigirArea(ap.area||eq.area||''),B:ap.desc||eq.desc||'',C:ap.tag,
   D:eq.rodizio||'PI',E:eq.class||'',F:ap.situacao,G:1,H:0,
@@ -815,10 +839,10 @@ function criarLinhaCR(sd,numero,ap){
  });
  return numero;
 }
-async function expandirTabelaCR(zip,sd,novaUltima){
+async function ajustarTabelaCR(zip,sd,novaUltima,mesAtual){
  let dim=sd.querySelector('dimension');
  let refDim=dim?dim.getAttribute('ref'):null;
- if(refDim)dim.setAttribute('ref',refDim.replace(/\d+$/,novaUltima));
+ if(refDim)dim.setAttribute('ref',refDim.replace(/\d+$/,Math.max(novaUltima,10)));
  sd.querySelectorAll('autoFilter').forEach(el=>{
   let ref=el.getAttribute('ref');
   if(ref)el.setAttribute('ref',ref.replace(/\d+$/,novaUltima))});
@@ -832,6 +856,16 @@ async function expandirTabelaCR(zip,sd,novaUltima){
   if(tabela&&tabela.getAttribute('displayName')=='tblCumprimentoRota'){
    let ref=tabela.getAttribute('ref');
    if(ref)tabela.setAttribute('ref',ref.replace(/\d+$/,novaUltima));
+   let af=td.querySelector('autoFilter');
+   if(af){
+    let refAf=af.getAttribute('ref');
+    if(refAf)af.setAttribute('ref',refAf.replace(/\d+$/,novaUltima));
+    af.querySelectorAll('filterColumn').forEach(fc=>{
+     if(fc.getAttribute('colId')=='14'){
+      fc.querySelectorAll('filter').forEach(f=>f.setAttribute('val',mesAtual.slice(5)+'/'+mesAtual.slice(0,4)));
+     }
+    });
+   }
    zip.file(nome,new XMLSerializer().serializeToString(td));
   }
  }
@@ -847,39 +881,37 @@ async function exportarExcel(){
   linhasExcluidas.forEach(l=>['A','B','C','D','E'].forEach(c=>definirCelula(eq.sd,c+l,'')));
   for(let i=0;i<equipamentos.length;i++){
    let x=equipamentos[i],l=x.linhaPlanilha;
-   if(i%100==0){mostrarProgresso('📤 Exportar gerencial','Equipamentos: '+(i+1)+' de '+equipamentos.length,25+(i+1)/Math.max(1,equipamentos.length)*25);await respirar()}
+   if(i%100==0){mostrarProgresso('📤 Exportar gerencial','Equipamentos: '+(i+1)+' de '+equipamentos.length,25+(i+1)/Math.max(1,equipamentos.length)*20);await respirar()}
    definirCelula(eq.sd,'A'+l,x.area);definirCelula(eq.sd,'B'+l,x.desc);
    definirCelula(eq.sd,'C'+l,x.tag);definirCelula(eq.sd,'D'+l,x.rodizio);
    definirCelula(eq.sd,'E'+l,x.class);
   }
   zip.file(eq.caminho,new XMLSerializer().serializeToString(eq.sd));
-  mostrarProgresso('📤 Exportar gerencial','Gravando os apontamentos...',55);await respirar();
+  try{
+   let imp=await abrirAbaXml(zip,'IMPRESSÃO');
+   linhasExcluidas.forEach(l=>['A','B','C','D','E'].forEach(c=>definirCelula(imp.sd,c+l,'')));
+   equipamentos.forEach(x=>{let l=x.linhaPlanilha;
+    definirCelula(imp.sd,'A'+l,x.area);definirCelula(imp.sd,'B'+l,x.desc);
+    definirCelula(imp.sd,'C'+l,x.tag);definirCelula(imp.sd,'D'+l,x.rodizio);
+    definirCelula(imp.sd,'E'+l,x.class)});
+   zip.file(imp.caminho,new XMLSerializer().serializeToString(imp.sd));
+  }catch(e){}
+  mostrarProgresso('📤 Exportar gerencial','Limpando os apontamentos antigos...',50);await respirar();
   let cr=await abrirAbaXml(zip,'Cumprimento rota');
-  let linhasCR=(abas['Cumprimento rota']||[]).map((r,i)=>({r,linha:i+1})).slice(9);
-  let gravados=0,criadas=0,proxima=maiorLinha(cr.sd)+1;
-  let todosAp=Object.values(apontamentos).flat();
+  limparCumprimentoRota(cr.sd);
+  let hoje=new Date();
+  let mesAtual=hoje.getFullYear()+'-'+String(hoje.getMonth()+1).padStart(2,'0');
+  let todosAp=Object.values(apontamentos).flat()
+   .filter(ap=>ap.data&&ap.situacao&&ap.tag)
+   .sort((a,b)=>String(a.data).localeCompare(String(b.data)));
+  let gravados=0;
   for(let i=0;i<todosAp.length;i++){
-   let ap=todosAp[i];
-   if(i%50==0){mostrarProgresso('📤 Exportar gerencial','Apontamentos: '+(i+1)+' de '+todosAp.length,55+(i+1)/Math.max(1,todosAp.length)*25);await respirar()}
-   if(!ap.data||!ap.situacao)continue;
-   let mesAp=ap.data.slice(0,7);
-   let alvo=linhasCR.find(o=>String(o.r[2]).trim()==ap.tag&&o.r[10]&&
-    (typeof o.r[10]=='number'
-     ?new Date(Math.round((o.r[10]-25569)*86400000)).toISOString().slice(0,7)==mesAp
-     :String(o.r[10]).slice(0,7)==mesAp));
-   if(!alvo){
-    criarLinhaCR(cr.sd,proxima,ap);
-    linhasCR.push({r:[ap.area,ap.desc,ap.tag,'','','','','','',ap.data,ap.justificativa,mesAp+'-01'],linha:proxima});
-    proxima++;criadas++;gravados++;continue;
-   }
-   let l=alvo.linha;
-   definirCelula(cr.sd,'F'+l,ap.situacao);
-   definirCelula(cr.sd,'I'+l,serialData(ap.data),true);
-   definirCelula(cr.sd,'J'+l,ap.justificativa||'');
-   definirCelula(cr.sd,'L'+l,ap.categoria||'Medição');
+   if(i%50==0){mostrarProgresso('📤 Exportar gerencial','Apontamentos do app: '+(i+1)+' de '+todosAp.length,55+(i+1)/Math.max(1,todosAp.length)*25);await respirar()}
+   criarLinhaCR(cr.sd,10+i,todosAp[i],mesAtual);
    gravados++;
   }
-  if(criadas)await expandirTabelaCR(zip,cr.sd,proxima-1);
+  let ultimaLinha=9+Math.max(1,gravados);
+  await ajustarTabelaCR(zip,cr.sd,ultimaLinha,mesAtual);
   zip.file(cr.caminho,new XMLSerializer().serializeToString(cr.sd));
   let calc=eq.doc.querySelector('calcPr');
   if(!calc){calc=eq.doc.createElementNS(eq.doc.documentElement.namespaceURI,'calcPr');eq.doc.documentElement.appendChild(calc)}
@@ -890,7 +922,7 @@ async function exportarExcel(){
    meta=>mostrarProgresso('📤 Exportar gerencial','Gerando o arquivo final...',82+meta.percent*0.18));
   prepararCompartilhar(blob,'Preditiva_Gerencial_atualizada.xlsx');
   fecharProgresso();
-  alert('Gerencial gerada. Apontamentos gravados: '+gravados+(criadas?'. Linhas novas: '+criadas:'')+'. Agora toca em Compartilhar ou Baixar.');
+  alert('Gerencial limpa gerada, só com dados do app. Apontamentos gravados: '+gravados+'. Agora toca em Compartilhar ou Baixar.');
  }catch(e){fecharProgresso();alert('Erro ao gerar: '+e.message)}
 }
 // ---------- NUVEM (PONTE GOOGLE DRIVE) ----------
