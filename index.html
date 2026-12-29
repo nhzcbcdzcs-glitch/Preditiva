@@ -817,17 +817,21 @@ function criarLinhaCR(sd,numero,ap){
 }
 async function expandirTabelaCR(zip,sd,novaUltima){
  let dim=sd.querySelector('dimension');
- if(dim)dim.setAttribute('ref',dim.getAttribute('ref').replace(/\d+$/,novaUltima));
+ let refDim=dim?dim.getAttribute('ref'):null;
+ if(refDim)dim.setAttribute('ref',refDim.replace(/\d+$/,novaUltima));
  sd.querySelectorAll('autoFilter').forEach(el=>{
-  el.setAttribute('ref',el.getAttribute('ref').replace(/\d+$/,novaUltima))});
+  let ref=el.getAttribute('ref');
+  if(ref)el.setAttribute('ref',ref.replace(/\d+$/,novaUltima))});
  sd.querySelectorAll('dataValidation').forEach(el=>{
-  el.setAttribute('sqref',el.getAttribute('sqref').replace(/:\$?([A-Z]+)\$?\d+/g,':$1'+novaUltima))});
+  let sq=el.getAttribute('sqref');
+  if(sq)el.setAttribute('sqref',sq.replace(/:\$?([A-Z]+)\$?\d+/g,':$1'+novaUltima))});
  let arquivos=Object.keys(zip.files).filter(n=>/^xl\/tables\/table\d+\.xml$/.test(n));
  for(let nome of arquivos){
   let td=new DOMParser().parseFromString(await zip.file(nome).async('string'),'text/xml');
   let tabela=td.querySelector('table');
   if(tabela&&tabela.getAttribute('displayName')=='tblCumprimentoRota'){
-   tabela.setAttribute('ref',tabela.getAttribute('ref').replace(/\d+$/,novaUltima));
+   let ref=tabela.getAttribute('ref');
+   if(ref)tabela.setAttribute('ref',ref.replace(/\d+$/,novaUltima));
    zip.file(nome,new XMLSerializer().serializeToString(td));
   }
  }
