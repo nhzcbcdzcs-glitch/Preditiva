@@ -102,6 +102,7 @@ Depois lance Normal em todos os restantes pendentes da lista. Por fim, trate as 
 <button class="menuItem" onclick="exportarBackupCompleto()"><span class="micone">📦</span><span><b>Backup completo com fotos</b><span>Salvar em Arquivos e substituir</span></span><span class="seta">›</span></button>
 <button class="menuItem" onclick="exportarBackup()"><span class="micone">💾</span><span><b>Backup leve, sem fotos</b><span>Celular ⇄ Windows, arquivo pequeno</span></span><span class="seta">›</span></button>
 <button class="menuItem" onclick="document.getElementById('arqBackup').click()"><span class="micone">♻️</span><span><b>Importar backup</b><span>Restaurar de um arquivo salvo (.json ou .zip)</span></span><span class="seta">›</span></button>
+<button class="menuItem" onclick="atualizarNuvem()"><span class="micone">☁️</span><span><b>Atualizar da nuvem</b><span>Baixa o backup publicado no Google Drive</span></span><span class="seta">›</span></button>
 <button class="menuItem" onclick="alternarFechamento()"><span class="micone">🧾</span><span><b>Modo fechamento</b><span>Exceções e lançamento em massa</span></span><span class="seta">›</span></button>
 <button class="menuItem" onclick="abrirNovo()"><span class="micone">➕</span><span><b>Novo equipamento</b><span>Cadastrar em campo</span></span><span class="seta">›</span></button>
 <button class="menuItem" onclick="otimizarFotos()"><span class="micone">🗜️</span><span><b>Otimizar fotos</b><span>Deixar as fotos mais leves</span></span><span class="seta">›</span></button>
@@ -826,6 +827,32 @@ async function exportarExcel(){
   prepararCompartilhar(blob,'Preditiva_Gerencial_atualizada.xlsx');
   alert('Gerencial gerada. Apontamentos gravados: '+gravados+(criadas?'. Linhas novas: '+criadas:'')+'. Agora toca em Compartilhar ou Baixar.');
  }catch(e){alert('Erro ao gerar: '+e.message)}
+}
+// ---------- NUVEM (GOOGLE DRIVE) ----------
+const LINK_NUVEM='https://drive.google.com/uc?export=download&id=1NFGgoGCDpQ3YyjA5xS7hmgLoxNec-N0M';
+async function atualizarNuvem(){
+ if(!confirm('Atualizar da nuvem? Os dados atuais são substituídos pelo backup publicado no Google Drive.'))return;
+ try{
+  let resp=await fetch(LINK_NUVEM,{cache:'no-store'});
+  if(!resp.ok)throw new Error('resposta '+resp.status);
+  let buf=await resp.arrayBuffer();
+  let cab=new Uint8Array(buf.slice(0,2));
+  if(cab[0]!=0x50||cab[1]!=0x4B)throw new Error('não veio o arquivo zip');
+  let zip=await JSZip.loadAsync(buf);
+  let dados=JSON.parse(await zip.file('dados.json').async('string'));
+  await restaurarDados(dados);
+  let nomes=Object.keys(zip.files).filter(n=>n.startsWith('fotos/')&&n.endsWith('.jpg'));
+  for(let nome of nomes){
+   let id=nome.slice(6,-4);
+   let b64=await zip.file(nome).async('base64');
+   await salvar('foto_'+id,'data:image/jpeg;base64,'+b64);
+  }
+  await atualizarFotosIds();montarAreas();trocarAba('prog');
+  alert('Atualizado da nuvem: '+equipamentos.length+' equipamentos e '+nomes.length+' foto(s)');
+ }catch(e){
+  alert('O Google bloqueou o download automático ('+e.message+'). Vou abrir o link: baixe o arquivo e depois use Importar backup.');
+  window.open(LINK_NUVEM,'_blank');
+ }
 }
 // ---------- BACKUP ----------
 function carimbo(){
