@@ -67,7 +67,7 @@ label{font-size:13.5px;font-weight:600;color:#33415c}
 }
 </style></head><body>
 <header><h1>Preditiva Unipar</h1>
-<div class="assinatura">Desenvolvido por Allan de Souza Scheiner</div>
+<div class="assinatura">Desenvolvido por Allan de Souza Scheiner • v29/12</div>
 <div id="total">Importe a planilha pra começar</div></header>
 <main>
 <section id="telaLista">
@@ -792,10 +792,24 @@ function definirCelula(sd,ref,valor,ehData){
 function serialData(iso){let p=iso.split('-').map(Number);
  return Math.round(Date.UTC(p[0],p[1]-1,p[2])/86400000)+25569}
 function maiorLinha(sd){let m=0;sd.querySelectorAll('row').forEach(r=>{m=Math.max(m,+r.getAttribute('r')||0)});return m}
-function limparApontamentosCR(sd){
+function mesDeValor(v){
+ if(v===''||v==null)return '';
+ if(typeof v=='number')return new Date(Math.round((v-25569)*86400000)).toISOString().slice(0,7);
+ return String(v).slice(0,7);
+}
+function mostrarTodasLinhas(sd){
+ sd.querySelectorAll('row').forEach(row=>row.removeAttribute('hidden'));
+}
+function limparApontamentosCR(sd,mesAtual){
+ let linhasMes=new Set();
+ (abas['Cumprimento rota']||[]).forEach((r,i)=>{
+  if(i<9)return;
+  if(mesDeValor(r[13])==mesAtual||mesDeValor(r[8])==mesAtual)linhasMes.add(i+1);
+ });
  sd.querySelectorAll('row').forEach(row=>{
   let num=+row.getAttribute('r')||0;
-  if(num<10)return;
+  if(!linhasMes.has(num))return;
+  row.removeAttribute('hidden');
   [...row.querySelectorAll('c')].forEach(c=>{
    let col=(c.getAttribute('r')||'').replace(/\d/g,'');
    if(['F','I','J','L'].includes(col))row.removeChild(c);
@@ -860,6 +874,7 @@ async function exportarExcel(){
   let zip=await JSZip.loadAsync(modelo);
   mostrarProgresso('📤 Exportar gerencial','Atualizando a aba de equipamentos...',25);await respirar();
   let eq=await abrirAbaXml(zip,'EQUIPAMENTOS');
+  mostrarTodasLinhas(eq.sd);
   linhasExcluidas.forEach(l=>['A','B','C','D','E'].forEach(c=>definirCelula(eq.sd,c+l,'')));
   for(let i=0;i<equipamentos.length;i++){
    let x=equipamentos[i],l=x.linhaPlanilha;
@@ -871,6 +886,7 @@ async function exportarExcel(){
   zip.file(eq.caminho,new XMLSerializer().serializeToString(eq.sd));
   try{
    let imp=await abrirAbaXml(zip,'IMPRESSÃO');
+   mostrarTodasLinhas(imp.sd);
    linhasExcluidas.forEach(l=>['A','B','C','D','E'].forEach(c=>definirCelula(imp.sd,c+l,'')));
    equipamentos.forEach(x=>{let l=x.linhaPlanilha;
     definirCelula(imp.sd,'A'+l,x.area);definirCelula(imp.sd,'B'+l,x.desc);
@@ -878,24 +894,25 @@ async function exportarExcel(){
     definirCelula(imp.sd,'E'+l,x.class)});
    zip.file(imp.caminho,new XMLSerializer().serializeToString(imp.sd));
   }catch(e){}
-  mostrarProgresso('📤 Exportar gerencial','Limpando apontamentos antigos...',50);await respirar();
+  mostrarProgresso('📤 Exportar gerencial','Limpando apontamentos antigos do mês...',50);await respirar();
+  let hoje=new Date();
+  let mesAtual=hoje.getFullYear()+'-'+String(hoje.getMonth()+1).padStart(2,'0');
   let cr=await abrirAbaXml(zip,'Cumprimento rota');
-  limparApontamentosCR(cr.sd);
+  limparApontamentosCR(cr.sd,mesAtual);
   let linhasCR=(abas['Cumprimento rota']||[]).map((r,i)=>({r,linha:i+1})).slice(9);
   let gravados=0,criadas=0,proxima=maiorLinha(cr.sd)+1;
-  let todosAp=Object.values(apontamentos).flat();
+  let todosAp=Object.values(apontamentos).flat()
+   .filter(ap=>ap.data&&ap.data.slice(0,7)==mesAtual);
   for(let i=0;i<todosAp.length;i++){
    let ap=todosAp[i];
    if(i%50==0){mostrarProgresso('📤 Exportar gerencial','Apontamentos do app: '+(i+1)+' de '+todosAp.length,55+(i+1)/Math.max(1,todosAp.length)*25);await respirar()}
-   if(!ap.data||!ap.situacao)continue;
+   if(!ap.situacao)continue;
    let mesAp=ap.data.slice(0,7);
-   let alvo=linhasCR.find(o=>String(o.r[2]).trim()==ap.tag&&o.r[10]&&
-    (typeof o.r[10]=='number'
-     ?new Date(Math.round((o.r[10]-25569)*86400000)).toISOString().slice(0,7)==mesAp
-     :String(o.r[10]).slice(0,7)==mesAp));
+   let alvo=linhasCR.find(o=>String(o.r[2]).trim()==ap.tag&&
+    (mesDeValor(o.r[13])==mesAp||mesDeValor(o.r[10])==mesAp));
    if(!alvo){
     criarLinhaCR(cr.sd,proxima,ap);
-    linhasCR.push({r:[ap.area,ap.desc,ap.tag,'','','','','','',ap.data,ap.justificativa,mesAp+'-01'],linha:proxima});
+    linhasCR.push({r:[ap.area,ap.desc,ap.tag,'','','','','','',ap.data,ap.justificativa,mesAp+'-01','','',mesAp+'-01'],linha:proxima});
     proxima++;criadas++;gravados++;continue;
    }
    let l=alvo.linha;
@@ -916,7 +933,7 @@ async function exportarExcel(){
    meta=>mostrarProgresso('📤 Exportar gerencial','Gerando o arquivo final...',82+meta.percent*0.18));
   prepararCompartilhar(blob,'Preditiva_Gerencial_atualizada.xlsx');
   fecharProgresso();
-  alert('Gerencial limpa gerada, só com apontamentos do app. Gravados: '+gravados+(criadas?'. Linhas novas: '+criadas:'')+'. Agora toca em Compartilhar ou Baixar.');
+  alert('Gerencial limpa gerada, só com apontamentos do app no mês. Gravados: '+gravados+(criadas?'. Linhas novas: '+criadas:'')+'. Agora toca em Compartilhar ou Baixar.');
  }catch(e){fecharProgresso();alert('Erro ao gerar: '+e.message)}
 }
 // ---------- NUVEM (PONTE GOOGLE DRIVE) ----------
