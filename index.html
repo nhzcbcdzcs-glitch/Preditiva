@@ -103,6 +103,7 @@ Depois lance Normal em todos os restantes pendentes da lista. Por fim, trate as 
 <button class="menuItem" onclick="exportarBackup()"><span class="micone">💾</span><span><b>Backup leve, sem fotos</b><span>Celular ⇄ Windows, arquivo pequeno</span></span><span class="seta">›</span></button>
 <button class="menuItem" onclick="document.getElementById('arqBackup').click()"><span class="micone">♻️</span><span><b>Importar backup</b><span>Restaurar de um arquivo salvo (.json ou .zip)</span></span><span class="seta">›</span></button>
 <button class="menuItem" onclick="atualizarNuvem()"><span class="micone">☁️</span><span><b>Atualizar da nuvem</b><span>Baixa o backup publicado no Google Drive</span></span><span class="seta">›</span></button>
+<button class="menuItem" onclick="enviarNuvem()"><span class="micone">⬆️</span><span><b>Enviar pra nuvem</b><span>Publica o backup completo no Google Drive</span></span><span class="seta">›</span></button>
 <button class="menuItem" onclick="alternarFechamento()"><span class="micone">🧾</span><span><b>Modo fechamento</b><span>Exceções e lançamento em massa</span></span><span class="seta">›</span></button>
 <button class="menuItem" onclick="abrirNovo()"><span class="micone">➕</span><span><b>Novo equipamento</b><span>Cadastrar em campo</span></span><span class="seta">›</span></button>
 <button class="menuItem" onclick="otimizarFotos()"><span class="micone">🗜️</span><span><b>Otimizar fotos</b><span>Deixar as fotos mais leves</span></span><span class="seta">›</span></button>
@@ -520,7 +521,7 @@ function escolherFotoFalha(input){
 function removerFotoFalha(){
  fichaFotoFalha=null;
  document.getElementById('fotoFichaBox').innerHTML=fichaFoto?
-  `<img src="${fichaFoto}"><p class="small">Foto do equipamento (cadastro)</p>`:''; 
+  `<img src="${fichaFoto}"><p class="small">Foto do equipamento (cadastro)</p>`:'';
 }
 function lerFicha(){
  return {tag:document.getElementById('fiTag').value.trim(),
@@ -864,6 +865,40 @@ async function atualizarNuvem(){
   alert('Atualizado da nuvem: '+equipamentos.length+' equipamentos e '+nomes.length+' foto(s)');
  }catch(e){
   alert('Não consegui atualizar da nuvem ('+e.message+'). Nada foi alterado.');
+ }
+}
+async function enviarNuvem(){
+ let senha=localStorage.getItem('senhaNuvem')||'';
+ if(!senha){
+  senha=prompt('Digite a senha pra enviar pra nuvem:');
+  if(senha===null)return;
+  senha=senha.trim();
+  if(!senha)return alert('Senha em branco. Nada foi enviado.');
+ }
+ if(!confirm('Enviar o backup completo pra nuvem?\n\nEle vira a versão oficial pra quem tocar em Atualizar da nuvem.'))return;
+ try{
+  let zip=new JSZip();
+  zip.file('dados.json',JSON.stringify(dadosBackup()));
+  let ids=[...fotosIds],gravadas=0;
+  for(let id of ids){
+   let foto=await ler('foto_'+id);
+   if(foto&&foto.includes(',')){zip.file('fotos/'+id+'.jpg',foto.split(',')[1],{base64:true});gravadas++}
+  }
+  let nome='backup-preditiva-completo-'+carimbo()+'.zip';
+  let b64=await zip.generateAsync({type:'base64',compression:'STORE'});
+  let resp=await fetch(LINK_NUVEM,{method:'POST',redirect:'follow',
+   headers:{'Content-Type':'text/plain;charset=utf-8'},
+   body:JSON.stringify({senha:senha,nome:nome,base64:b64})});
+  if(!resp.ok)throw new Error('resposta '+resp.status);
+  let pacote=await resp.json();
+  if(pacote.erro){
+   if(String(pacote.erro).includes('senha'))localStorage.removeItem('senhaNuvem');
+   throw new Error(pacote.erro);
+  }
+  localStorage.setItem('senhaNuvem',senha);
+  alert('Enviado pra nuvem: '+(pacote.nome||nome)+'\n'+equipamentos.length+' equipamentos e '+gravadas+' foto(s)');
+ }catch(e){
+  alert('Não consegui enviar pra nuvem ('+e.message+'). Nada foi publicado.');
  }
 }
 // ---------- BACKUP ----------
