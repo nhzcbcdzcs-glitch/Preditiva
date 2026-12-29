@@ -52,6 +52,15 @@ label{font-size:13.5px;font-weight:600;color:#33415c}
 .menuItem span{font-size:12.5px;color:#5a6a82;display:block;margin-top:1px}
 .menuItem .seta{margin-left:auto;color:#9db2cc;font-size:20px}
 .rodapeAssinatura{text-align:center;color:#8494ab;font-size:12.5px;margin:26px 0 6px}
+#progressoFundo{position:fixed;inset:0;background:rgba(10,25,50,.55);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
+#progressoCaixa{background:#fff;border-radius:16px;padding:22px 20px;width:100%;max-width:380px;box-shadow:0 8px 30px rgba(0,0,0,.3);text-align:center}
+#progressoTitulo{font-size:17px;font-weight:700;color:#0b3d91;margin-bottom:6px}
+#progressoEtapa{font-size:14px;color:#33415c;min-height:20px;margin-bottom:14px}
+#progressoTrilho{background:#dbe4f0;border-radius:20px;height:16px;overflow:hidden}
+#progressoBarra{background:linear-gradient(90deg,#0b3d91,#2e7d32);height:100%;width:0%;border-radius:20px;transition:width .25s}
+#progressoBarra.indeterminada{width:40%!important;animation:vaiEVolta 1.1s ease-in-out infinite alternate}
+@keyframes vaiEVolta{from{margin-left:0}to{margin-left:60%}}
+#progressoPct{font-size:22px;font-weight:700;color:#16233a;margin-top:10px}
 @media(min-width:700px){
  #lista{grid-template-columns:repeat(auto-fill,minmax(330px,1fr))}
  .filtros{grid-template-columns:repeat(3,1fr)}
@@ -121,6 +130,12 @@ Depois lance Normal em todos os restantes pendentes da lista. Por fim, trate as 
 <div id="detalhe"></div>
 <div id="telaFicha"></div>
 <div id="telaNovo" style="position:fixed;inset:0;background:#fff;overflow:auto;padding:16px 16px 40px;display:none;z-index:11"></div>
+<div id="progressoFundo"><div id="progressoCaixa">
+<div id="progressoTitulo">☁️ Nuvem</div>
+<div id="progressoEtapa">Preparando...</div>
+<div id="progressoTrilho"><div id="progressoBarra"></div></div>
+<div id="progressoPct"></div>
+</div></div>
 <script>
 let equipamentos=[],abas={},apontamentos={},fichas={},linhasExcluidas=[],atual=null,abaAtual='prog',editandoAp=null;
 let modoFechamento=false,excecoes=new Set(),ultimoLote=null,soExcecoes=false;
@@ -831,12 +846,41 @@ async function exportarExcel(){
 }
 // ---------- NUVEM (PONTE GOOGLE DRIVE) ----------
 const LINK_NUVEM='https://script.google.com/macros/s/AKfycbxcsi9XM8bJbpylJSkD0Bf0zU0OER6QhP7rwLhZeO3mI4aymhBmIcikpL1ScfZbl5Zi/exec';
+function mostrarProgresso(titulo,etapa,pct){
+ let fundo=document.getElementById('progressoFundo');
+ fundo.style.display='flex';
+ document.getElementById('progressoTitulo').textContent=titulo;
+ document.getElementById('progressoEtapa').textContent=etapa;
+ let barra=document.getElementById('progressoBarra');
+ if(pct===null||pct===undefined){
+  barra.classList.add('indeterminada');
+  document.getElementById('progressoPct').textContent='';
+ }else{
+  barra.classList.remove('indeterminada');
+  pct=Math.max(0,Math.min(100,Math.round(pct)));
+  barra.style.width=pct+'%';
+  document.getElementById('progressoPct').textContent=pct+'%';
+ }
+}
+function fecharProgresso(){
+ document.getElementById('progressoFundo').style.display='none';
+}
 async function atualizarNuvem(){
  try{
-  alert('Baixando da nuvem, espera um pouco...');
+  mostrarProgresso('☁️ Atualizar da nuvem','Conectando com a nuvem...',null);
   let resp=await fetch(LINK_NUVEM,{cache:'no-store',redirect:'follow'});
   if(!resp.ok)throw new Error('resposta '+resp.status);
-  let pacote=await resp.json();
+  let total=+resp.headers.get('content-length')||0;
+  let leitor=resp.body.getReader(),partes=[],recebido=0;
+  while(true){
+   let {done,value}=await leitor.read();
+   if(done)break;
+   partes.push(value);recebido+=value.length;
+   if(total)mostrarProgresso('☁️ Atualizar da nuvem','Baixando o backup...',recebido/total*60);
+   else mostrarProgresso('☁️ Atualizar da nuvem','Baixando o backup... '+(recebido/1048576).toFixed(1)+' MB',null);
+  }
+  mostrarProgresso('☁️ Atualizar da nuvem','Abrindo o pacote...',63);
+  let pacote=JSON.parse(await new Blob(partes).text());
   if(pacote.erro)throw new Error(pacote.erro);
   let b64=pacote.base64||pacote.conteudo||pacote.dados||pacote.arquivo||pacote.data||pacote.b64||'';
   if(!b64){
@@ -851,19 +895,24 @@ async function atualizarNuvem(){
   let zip=await JSZip.loadAsync(bytes);
   let dados=JSON.parse(await zip.file('dados.json').async('string'));
   let nome=pacote.nome||'backup da nuvem';
+  fecharProgresso();
   if(!confirm('Baixei: '+nome+'\n\nSubstituir os dados atuais por esse backup?'))return;
+  mostrarProgresso('☁️ Atualizar da nuvem','Aplicando os dados...',68);
   await restaurarDados(dados);
   let chaves=await lerChaves();
   for(let k of chaves)if(String(k).startsWith('foto_'))await apagarChave(k);
   let nomes=Object.keys(zip.files).filter(n=>n.startsWith('fotos/')&&n.endsWith('.jpg'));
-  for(let nomeFoto of nomes){
-   let id=nomeFoto.slice(6,-4);
-   let fotoB64=await zip.file(nomeFoto).async('base64');
+  for(let i=0;i<nomes.length;i++){
+   mostrarProgresso('☁️ Atualizar da nuvem','Importando fotos: '+(i+1)+' de '+nomes.length,70+(i+1)/Math.max(1,nomes.length)*30);
+   let id=nomes[i].slice(6,-4);
+   let fotoB64=await zip.file(nomes[i]).async('base64');
    await salvar('foto_'+id,'data:image/jpeg;base64,'+fotoB64);
   }
   await atualizarFotosIds();montarAreas();trocarAba('prog');
+  fecharProgresso();
   alert('Atualizado da nuvem: '+equipamentos.length+' equipamentos e '+nomes.length+' foto(s)');
  }catch(e){
+  fecharProgresso();
   alert('Não consegui atualizar da nuvem ('+e.message+'). Nada foi alterado.');
  }
 }
@@ -880,24 +929,44 @@ async function enviarNuvem(){
   let zip=new JSZip();
   zip.file('dados.json',JSON.stringify(dadosBackup()));
   let ids=[...fotosIds],gravadas=0;
-  for(let id of ids){
-   let foto=await ler('foto_'+id);
-   if(foto&&foto.includes(',')){zip.file('fotos/'+id+'.jpg',foto.split(',')[1],{base64:true});gravadas++}
+  for(let i=0;i<ids.length;i++){
+   mostrarProgresso('⬆️ Enviar pra nuvem','Preparando fotos: '+(i+1)+' de '+ids.length,(i+1)/Math.max(1,ids.length)*10);
+   let foto=await ler('foto_'+ids[i]);
+   if(foto&&foto.includes(',')){zip.file('fotos/'+ids[i]+'.jpg',foto.split(',')[1],{base64:true});gravadas++}
   }
   let nome='backup-preditiva-completo-'+carimbo()+'.zip';
-  let b64=await zip.generateAsync({type:'base64',compression:'STORE'});
-  let resp=await fetch(LINK_NUVEM,{method:'POST',redirect:'follow',
-   headers:{'Content-Type':'text/plain;charset=utf-8'},
-   body:JSON.stringify({senha:senha,nome:nome,base64:b64})});
-  if(!resp.ok)throw new Error('resposta '+resp.status);
-  let pacote=await resp.json();
+  mostrarProgresso('⬆️ Enviar pra nuvem','Montando o pacote...',12);
+  let b64=await zip.generateAsync({type:'base64',compression:'STORE'},
+   meta=>mostrarProgresso('⬆️ Enviar pra nuvem','Montando o pacote...',12+meta.percent*0.13));
+  let corpo=JSON.stringify({senha:senha,nome:nome,base64:b64});
+  let pacote=await new Promise((res,rej)=>{
+   let xhr=new XMLHttpRequest();
+   xhr.open('POST',LINK_NUVEM,true);
+   xhr.setRequestHeader('Content-Type','text/plain;charset=utf-8');
+   xhr.upload.onprogress=e=>{
+    if(e.lengthComputable)
+     mostrarProgresso('⬆️ Enviar pra nuvem','Enviando pra nuvem...',25+e.loaded/e.total*65);
+   };
+   xhr.upload.onload=()=>
+    mostrarProgresso('⬆️ Enviar pra nuvem','Chegou lá. Processando na nuvem...',null);
+   xhr.onload=()=>{
+    if(xhr.status<200||xhr.status>=300)return rej(new Error('resposta '+xhr.status));
+    try{res(JSON.parse(xhr.responseText))}
+    catch(e){rej(new Error('resposta inválida da ponte'))}
+   };
+   xhr.onerror=()=>rej(new Error('falha de conexão'));
+   mostrarProgresso('⬆️ Enviar pra nuvem','Enviando pra nuvem...',25);
+   xhr.send(corpo);
+  });
   if(pacote.erro){
    if(String(pacote.erro).includes('senha'))localStorage.removeItem('senhaNuvem');
    throw new Error(pacote.erro);
   }
   localStorage.setItem('senhaNuvem',senha);
+  fecharProgresso();
   alert('Enviado pra nuvem: '+(pacote.nome||nome)+'\n'+equipamentos.length+' equipamentos e '+gravadas+' foto(s)');
  }catch(e){
+  fecharProgresso();
   alert('Não consegui enviar pra nuvem ('+e.message+'). Nada foi publicado.');
  }
 }
