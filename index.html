@@ -67,7 +67,7 @@ label{font-size:13.5px;font-weight:600;color:#33415c}
 }
 </style></head><body>
 <header><h1>Preditiva Unipar</h1>
-<div class="assinatura">Desenvolvido por Allan de Souza Scheiner • v29/12b</div>
+<div class="assinatura">Desenvolvido por Allan de Souza Scheiner • v29/12c</div>
 <div id="total">Importe a planilha pra começar</div></header>
 <main>
 <section id="telaLista">
@@ -189,11 +189,19 @@ function preparar(){
 }
 function tagsDuplicadas(){let cont={};equipamentos.forEach(x=>cont[x.tag]=(cont[x.tag]||0)+1);
  return new Set(Object.keys(cont).filter(t=>cont[t]>1))}
-function noMes(x){if(x.class=='Hibernado')return false;
- let r=String(x.rodizio||'PI').toUpperCase(),mes=new Date().getMonth()+1;
+function noMes(x,mesRef){
+ if(x.class=='Hibernado')return false;
+ let r=String(x.rodizio||'PI').toUpperCase();
+ let mes=mesRef||(new Date().getMonth()+1);
  if(r=='PI')return true;if(r=='P')return mes%2==0;if(r=='I')return mes%2==1;return true}
+function ehExtra(x,data,situacao){
+ if(situacao!='Medido'||!data)return false;
+ return !noMes(x,+String(data).slice(5,7));
+}
 function feitoNoMes(x){let a=new Date(),p=a.getFullYear()+'-'+String(a.getMonth()+1).padStart(2,'0');
  return (apontamentos[chave(x)]||[]).some(ap=>String(ap.data).startsWith(p))}
+function extraNoMes(x){let a=new Date(),p=a.getFullYear()+'-'+String(a.getMonth()+1).padStart(2,'0');
+ return (apontamentos[chave(x)]||[]).some(ap=>String(ap.data).startsWith(p)&&ap.categoria=='Extra')}
 function fichasDe(x){return fichas[x.id]||[]}
 function notaDe(x){let com=fichasDe(x).filter(f=>String(f.notaSAP||'').trim());
  return com.length?String(com[com.length-1].notaSAP).trim():''}
@@ -271,7 +279,7 @@ function listaFiltrada(){
  fFicha=document.getElementById('fFicha').value,fNota=document.getElementById('fNota').value,
  fMes=document.getElementById('fMesFicha').value,
  dups=tagsDuplicadas(),base=equipamentos;
- if(abaAtual=='prog')base=base.filter(noMes);
+ if(abaAtual=='prog')base=base.filter(x=>noMes(x));
  if(abaAtual=='pend')base=base.filter(x=>dups.has(x.tag));
  if(document.getElementById('soPendentes').checked)base=base.filter(x=>noMes(x)&&!feitoNoMes(x));
  if(fFoto=='COM')base=base.filter(x=>fotosIds.has(x.id));
@@ -292,12 +300,13 @@ function mostrar(){
  let comFoto=ativos.filter(x=>fotosIds.has(x.id)).length;
  let totalFichas=Object.values(fichas).flat().length;
  let totalSemNota=equipamentos.filter(semNota).length;
- let prog=equipamentos.filter(noMes);
+ let prog=equipamentos.filter(x=>noMes(x));
  let progTags=new Set(prog.map(x=>x.tag));
  let feitosTags=new Set(prog.filter(feitoNoMes).map(x=>x.tag));
  let totalProg=progTags.size,feitos=feitosTags.size;
+ let extras=new Set(equipamentos.filter(extraNoMes).map(x=>x.tag)).size;
  document.getElementById('total').textContent=
-  '✔ '+feitos+'/'+totalProg+' feitos • '+(totalProg-feitos)+' pendentes • 📷 '+comFoto+'/'+ativos.length+
+  '✔ '+feitos+'/'+totalProg+' feitos • '+(totalProg-feitos)+' pendentes'+(extras?' • ➕ '+extras+' extra':'')+' • 📷 '+comFoto+'/'+ativos.length+
   ' fotos • 📋 '+totalFichas+' ficha'+(totalFichas==1?'':'s')+' • 📝 '+totalSemNota+' sem nota • 🌙 '+hib+' hibernados • Base '+equipamentos.length;
  document.getElementById('infoFechamento').textContent=excecoes.size+' exceção(ões) marcada(s)';
  document.getElementById('lista').innerHTML=lista.slice(0,300).map(x=>{
@@ -314,6 +323,7 @@ function mostrar(){
   ${nota?`<span class="badge notaOk">📝 Nota ${esc(nota)}</span>`:(semNota(x)?'<span class="badge semNota">⚠️ Sem nota</span>':'')}
   ${dup?'<span class="badge dup">⚠ TAG duplicada</span>':''}
   ${exc?'<span class="badge exc">⛔ exceção</span>':''}
+  ${extraNoMes(x)?'<span class="badge novo">➕ extra</span>':''}
   ${feito?'<span class="badge feito">✔ feito</span>':(n?`<span class="badge feito">✔ ${n} apont.</span>`:'')}
   </div>
   ${!feito&&x.class!='Hibernado'?`<button class="mini verde" onclick="event.stopPropagation();okDireto(${i})">✔ OK</button>`:''}
@@ -348,6 +358,7 @@ async function persistir(){
  await salvar('fichas',fichas);await salvar('linhasExcluidas',linhasExcluidas);
 }
 function novoAp(x,data,situacao,justificativa,categoria,responsavel,obs){
+ if(ehExtra(x,data,situacao))categoria='Extra';
  return {data,situacao,justificativa:justificativa||'',categoria:categoria||'Medição',
  responsavel:responsavel||RESPONSAVEL_PADRAO,obs:obs||'',tag:x.tag,area:x.area,desc:x.desc};
 }
@@ -501,7 +512,7 @@ async function salvarApontamento(){
   apontamentos[k].push(ap);
  }
  excecoes.delete(atual.id);
- await persistir();alert(editandoAp!==null?'Apontamento corrigido':'Apontamento salvo offline');
+ await persistir();alert(editandoAp!==null?'Apontamento corrigido':(ap.categoria=='Extra'?'Apontamento salvo como EXTRA, fora do rodízio':'Apontamento salvo offline'));
  abrir(equipamentos.indexOf(atual));
 }
 // ---------- FICHA DE MANUTENÇÃO ----------
