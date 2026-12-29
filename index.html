@@ -148,6 +148,26 @@ const AREAS_CORRIGIDAS={'BERTRAMS':'BERTRANS','ULTILIDADES':'UTILIDADES','HIPO':
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const chave=x=>x.id;
 const corrigirArea=a=>AREAS_CORRIGIDAS[String(a||'').trim().toUpperCase()]||a;
+function mostrarProgresso(titulo,etapa,pct){
+ let fundo=document.getElementById('progressoFundo');
+ fundo.style.display='flex';
+ document.getElementById('progressoTitulo').textContent=titulo;
+ document.getElementById('progressoEtapa').textContent=etapa;
+ let barra=document.getElementById('progressoBarra');
+ if(pct===null||pct===undefined){
+  barra.classList.add('indeterminada');
+  document.getElementById('progressoPct').textContent='';
+ }else{
+  barra.classList.remove('indeterminada');
+  pct=Math.max(0,Math.min(100,Math.round(pct)));
+  barra.style.width=pct+'%';
+  document.getElementById('progressoPct').textContent=pct+'%';
+ }
+}
+function fecharProgresso(){
+ document.getElementById('progressoFundo').style.display='none';
+}
+const respirar=()=>new Promise(r=>setTimeout(r,30));
 function db(){return new Promise((res,rej)=>{let r=indexedDB.open('preditiva',1);
 r.onupgradeneeded=()=>r.result.createObjectStore('kv');
 r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
@@ -212,15 +232,28 @@ function montarMesesFicha(){
 async function importar(){
  let f=document.getElementById('arquivo').files[0];
  if(!f)return alert('Selecione a planilha primeiro');
- let buf=await f.arrayBuffer(),wb=XLSX.read(buf);abas={};
- wb.SheetNames.forEach(n=>abas[n]=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''}));
- let linhas=abas['EQUIPAMENTOS']||[];
- equipamentos=linhas.map((r,i)=>({r,i})).slice(1).filter(o=>o.r[2])
-  .map(o=>({id:'eq'+o.i,linhaPlanilha:o.i+1,area:corrigirArea(o.r[0]),desc:o.r[1],tag:String(o.r[2]).trim(),rodizio:o.r[3]||'PI',class:o.r[4]||''}));
- linhasExcluidas=[];
- await salvar('equipamentos',equipamentos);await salvar('abas',abas);await salvar('modeloXlsx',buf);await salvar('linhasExcluidas',linhasExcluidas);
- montarAreas();trocarAba('prog');
- alert(equipamentos.length+' equipamentos importados, áreas unificadas e modelo guardado');
+ try{
+  mostrarProgresso('📥 Importar planilha','Lendo o arquivo...',10);await respirar();
+  let buf=await f.arrayBuffer();
+  mostrarProgresso('📥 Importar planilha','Abrindo a planilha...',30);await respirar();
+  let wb=XLSX.read(buf);abas={};
+  for(let i=0;i<wb.SheetNames.length;i++){
+   let n=wb.SheetNames[i];
+   mostrarProgresso('📥 Importar planilha','Lendo aba '+n+' ('+(i+1)+' de '+wb.SheetNames.length+')',30+(i+1)/wb.SheetNames.length*40);
+   await respirar();
+   abas[n]=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''});
+  }
+  mostrarProgresso('📥 Importar planilha','Montando a base de equipamentos...',75);await respirar();
+  let linhas=abas['EQUIPAMENTOS']||[];
+  equipamentos=linhas.map((r,i)=>({r,i})).slice(1).filter(o=>o.r[2])
+   .map(o=>({id:'eq'+o.i,linhaPlanilha:o.i+1,area:corrigirArea(o.r[0]),desc:o.r[1],tag:String(o.r[2]).trim(),rodizio:o.r[3]||'PI',class:o.r[4]||''}));
+  linhasExcluidas=[];
+  mostrarProgresso('📥 Importar planilha','Salvando no aparelho...',90);
+  await salvar('equipamentos',equipamentos);await salvar('abas',abas);await salvar('modeloXlsx',buf);await salvar('linhasExcluidas',linhasExcluidas);
+  montarAreas();trocarAba('prog');
+  fecharProgresso();
+  alert(equipamentos.length+' equipamentos importados, áreas unificadas e modelo guardado');
+ }catch(e){fecharProgresso();alert('Erro ao importar: '+e.message)}
 }
 function montarAreas(){let areas=[...new Set(equipamentos.map(x=>x.area))].sort();
  document.getElementById('fArea').innerHTML='<option value="">Todas as áreas</option>'+areas.map(a=>`<option>${esc(a)}</option>`).join('')}
@@ -803,19 +836,28 @@ async function exportarExcel(){
  let modelo=await ler('modeloXlsx');
  if(!modelo)return alert('Importe a planilha gerencial uma vez nessa versão, pra guardar o modelo');
  try{
+  mostrarProgresso('📤 Exportar gerencial','Abrindo o modelo da planilha...',10);await respirar();
   let zip=await JSZip.loadAsync(modelo);
+  mostrarProgresso('📤 Exportar gerencial','Atualizando a aba de equipamentos...',25);await respirar();
   let eq=await abrirAbaXml(zip,'EQUIPAMENTOS');
   linhasExcluidas.forEach(l=>['A','B','C','D','E'].forEach(c=>definirCelula(eq.sd,c+l,'')));
-  equipamentos.forEach(x=>{let l=x.linhaPlanilha;
+  for(let i=0;i<equipamentos.length;i++){
+   let x=equipamentos[i],l=x.linhaPlanilha;
+   if(i%100==0){mostrarProgresso('📤 Exportar gerencial','Equipamentos: '+(i+1)+' de '+equipamentos.length,25+(i+1)/Math.max(1,equipamentos.length)*25);await respirar()}
    definirCelula(eq.sd,'A'+l,x.area);definirCelula(eq.sd,'B'+l,x.desc);
    definirCelula(eq.sd,'C'+l,x.tag);definirCelula(eq.sd,'D'+l,x.rodizio);
-   definirCelula(eq.sd,'E'+l,x.class)});
+   definirCelula(eq.sd,'E'+l,x.class);
+  }
   zip.file(eq.caminho,new XMLSerializer().serializeToString(eq.sd));
+  mostrarProgresso('📤 Exportar gerencial','Gravando os apontamentos...',55);await respirar();
   let cr=await abrirAbaXml(zip,'Cumprimento rota');
   let linhasCR=(abas['Cumprimento rota']||[]).map((r,i)=>({r,linha:i+1})).slice(9);
   let gravados=0,criadas=0,proxima=maiorLinha(cr.sd)+1;
-  Object.values(apontamentos).flat().forEach(ap=>{
-   if(!ap.data||!ap.situacao)return;
+  let todosAp=Object.values(apontamentos).flat();
+  for(let i=0;i<todosAp.length;i++){
+   let ap=todosAp[i];
+   if(i%50==0){mostrarProgresso('📤 Exportar gerencial','Apontamentos: '+(i+1)+' de '+todosAp.length,55+(i+1)/Math.max(1,todosAp.length)*25);await respirar()}
+   if(!ap.data||!ap.situacao)continue;
    let mesAp=ap.data.slice(0,7);
    let alvo=linhasCR.find(o=>String(o.r[2]).trim()==ap.tag&&o.r[10]&&
     (typeof o.r[10]=='number'
@@ -824,7 +866,7 @@ async function exportarExcel(){
    if(!alvo){
     criarLinhaCR(cr.sd,proxima,ap);
     linhasCR.push({r:[ap.area,ap.desc,ap.tag,'','','','','','',ap.data,ap.justificativa,mesAp+'-01'],linha:proxima});
-    proxima++;criadas++;gravados++;return;
+    proxima++;criadas++;gravados++;continue;
    }
    let l=alvo.linha;
    definirCelula(cr.sd,'F'+l,ap.situacao);
@@ -832,39 +874,23 @@ async function exportarExcel(){
    definirCelula(cr.sd,'J'+l,ap.justificativa||'');
    definirCelula(cr.sd,'L'+l,ap.categoria||'Medição');
    gravados++;
-  });
+  }
   if(criadas)await expandirTabelaCR(zip,cr.sd,proxima-1);
   zip.file(cr.caminho,new XMLSerializer().serializeToString(cr.sd));
   let calc=eq.doc.querySelector('calcPr');
   if(!calc){calc=eq.doc.createElementNS(eq.doc.documentElement.namespaceURI,'calcPr');eq.doc.documentElement.appendChild(calc)}
   calc.setAttribute('fullCalcOnLoad','1');
   zip.file('xl/workbook.xml',new XMLSerializer().serializeToString(eq.doc));
-  let blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  mostrarProgresso('📤 Exportar gerencial','Gerando o arquivo final...',82);
+  let blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'},
+   meta=>mostrarProgresso('📤 Exportar gerencial','Gerando o arquivo final...',82+meta.percent*0.18));
   prepararCompartilhar(blob,'Preditiva_Gerencial_atualizada.xlsx');
+  fecharProgresso();
   alert('Gerencial gerada. Apontamentos gravados: '+gravados+(criadas?'. Linhas novas: '+criadas:'')+'. Agora toca em Compartilhar ou Baixar.');
- }catch(e){alert('Erro ao gerar: '+e.message)}
+ }catch(e){fecharProgresso();alert('Erro ao gerar: '+e.message)}
 }
 // ---------- NUVEM (PONTE GOOGLE DRIVE) ----------
 const LINK_NUVEM='https://script.google.com/macros/s/AKfycbxcsi9XM8bJbpylJSkD0Bf0zU0OER6QhP7rwLhZeO3mI4aymhBmIcikpL1ScfZbl5Zi/exec';
-function mostrarProgresso(titulo,etapa,pct){
- let fundo=document.getElementById('progressoFundo');
- fundo.style.display='flex';
- document.getElementById('progressoTitulo').textContent=titulo;
- document.getElementById('progressoEtapa').textContent=etapa;
- let barra=document.getElementById('progressoBarra');
- if(pct===null||pct===undefined){
-  barra.classList.add('indeterminada');
-  document.getElementById('progressoPct').textContent='';
- }else{
-  barra.classList.remove('indeterminada');
-  pct=Math.max(0,Math.min(100,Math.round(pct)));
-  barra.style.width=pct+'%';
-  document.getElementById('progressoPct').textContent=pct+'%';
- }
-}
-function fecharProgresso(){
- document.getElementById('progressoFundo').style.display='none';
-}
 async function atualizarNuvem(){
  try{
   mostrarProgresso('☁️ Atualizar da nuvem','Conectando com a nuvem...',null);
@@ -984,17 +1010,22 @@ function exportarBackup(){
 }
 async function exportarBackupCompleto(){
  try{
+  mostrarProgresso('📦 Backup completo','Preparando os dados...',5);await respirar();
   let zip=new JSZip();
   zip.file('dados.json',JSON.stringify(dadosBackup()));
   let ids=[...fotosIds],gravadas=0;
-  for(let id of ids){
-   let foto=await ler('foto_'+id);
-   if(foto&&foto.includes(',')){zip.file('fotos/'+id+'.jpg',foto.split(',')[1],{base64:true});gravadas++}
+  for(let i=0;i<ids.length;i++){
+   mostrarProgresso('📦 Backup completo','Juntando fotos: '+(i+1)+' de '+ids.length,5+(i+1)/Math.max(1,ids.length)*55);
+   let foto=await ler('foto_'+ids[i]);
+   if(foto&&foto.includes(',')){zip.file('fotos/'+ids[i]+'.jpg',foto.split(',')[1],{base64:true});gravadas++}
   }
-  let blob=await zip.generateAsync({type:'blob',compression:'STORE'});
+  mostrarProgresso('📦 Backup completo','Montando o arquivo...',62);
+  let blob=await zip.generateAsync({type:'blob',compression:'STORE'},
+   meta=>mostrarProgresso('📦 Backup completo','Montando o arquivo...',62+meta.percent*0.38));
   prepararCompartilhar(blob,'backup-preditiva-completo-'+carimbo()+'.zip');
+  fecharProgresso();
   alert('Backup completo pronto com '+gravadas+' foto(s), '+(blob.size/1048576).toFixed(1)+' MB. Agora toca no botão verde Compartilhar.');
- }catch(e){alert('Erro ao gerar backup completo: '+e.message)}
+ }catch(e){fecharProgresso();alert('Erro ao gerar backup completo: '+e.message)}
 }
 async function restaurarDados(dados){
  if(!dados.equipamentos)throw new Error('sem equipamentos');
@@ -1006,26 +1037,34 @@ async function importarBackup(input){
  let f=input.files[0];if(!f)return;
  try{
   if(f.name.toLowerCase().endsWith('.zip')){
+   mostrarProgresso('♻️ Importar backup','Abrindo o arquivo...',10);await respirar();
    let zip=await JSZip.loadAsync(f);
+   mostrarProgresso('♻️ Importar backup','Lendo os dados...',25);await respirar();
    let dados=JSON.parse(await zip.file('dados.json').async('string'));
+   mostrarProgresso('♻️ Importar backup','Aplicando os dados...',40);
    await restaurarDados(dados);
    let nomes=Object.keys(zip.files).filter(n=>n.startsWith('fotos/')&&n.endsWith('.jpg'));
    let restauradas=0;
-   for(let nome of nomes){
-    let id=nome.slice(6,-4);
-    let b64=await zip.file(nome).async('base64');
+   for(let i=0;i<nomes.length;i++){
+    mostrarProgresso('♻️ Importar backup','Restaurando fotos: '+(i+1)+' de '+nomes.length,45+(i+1)/Math.max(1,nomes.length)*55);
+    let id=nomes[i].slice(6,-4);
+    let b64=await zip.file(nomes[i]).async('base64');
     await salvar('foto_'+id,'data:image/jpeg;base64,'+b64);
     restauradas++;
    }
    await atualizarFotosIds();montarAreas();trocarAba('prog');
+   fecharProgresso();
    alert('Backup completo importado: '+equipamentos.length+' equipamentos e '+restauradas+' foto(s) restauradas');
   }else{
+   mostrarProgresso('♻️ Importar backup','Lendo o arquivo...',30);await respirar();
    let dados=JSON.parse(await f.text());
+   mostrarProgresso('♻️ Importar backup','Aplicando os dados...',70);
    await restaurarDados(dados);
    montarAreas();trocarAba('prog');
+   fecharProgresso();
    alert('Backup importado: '+equipamentos.length+' equipamentos');
   }
- }catch(e){alert('Arquivo de backup inválido: '+e.message)}
+ }catch(e){fecharProgresso();alert('Arquivo de backup inválido: '+e.message)}
  input.value='';
 }
 function recomprimir(dataUrl){
@@ -1046,16 +1085,20 @@ async function otimizarFotos(){
  if(!ids.length)return alert('Nenhuma foto pra otimizar');
  if(!confirm('Otimizar '+ids.length+' foto(s)? Elas ficam mais leves, sem perder a identificação.'))return;
  let antes=0,depois=0,feitas=0;
- for(let id of ids){
-  let foto=await ler('foto_'+id);
-  if(!foto)continue;
-  antes+=foto.length;
-  let nova=await recomprimir(foto);
-  if(nova.length<foto.length)await salvar('foto_'+id,nova);
-  depois+=Math.min(nova.length,foto.length);
-  feitas++;
- }
- alert(feitas+' foto(s) otimizadas. Antes: '+(antes*3/4/1048576).toFixed(1)+' MB. Depois: '+(depois*3/4/1048576).toFixed(1)+' MB.');
+ try{
+  for(let i=0;i<ids.length;i++){
+   mostrarProgresso('🗜️ Otimizar fotos','Foto '+(i+1)+' de '+ids.length,(i+1)/ids.length*100);
+   let foto=await ler('foto_'+ids[i]);
+   if(!foto)continue;
+   antes+=foto.length;
+   let nova=await recomprimir(foto);
+   if(nova.length<foto.length)await salvar('foto_'+ids[i],nova);
+   depois+=Math.min(nova.length,foto.length);
+   feitas++;
+  }
+  fecharProgresso();
+  alert(feitas+' foto(s) otimizadas. Antes: '+(antes*3/4/1048576).toFixed(1)+' MB. Depois: '+(depois*3/4/1048576).toFixed(1)+' MB.');
+ }catch(e){fecharProgresso();alert('Erro ao otimizar: '+e.message)}
 }
 function salvarFoto(input){
  let f=input.files[0];if(!f)return;
