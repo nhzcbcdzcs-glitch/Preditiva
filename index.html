@@ -520,7 +520,7 @@ function escolherFotoFalha(input){
 function removerFotoFalha(){
  fichaFotoFalha=null;
  document.getElementById('fotoFichaBox').innerHTML=fichaFoto?
-  `<img src="${fichaFoto}"><p class="small">Foto do equipamento (cadastro)</p>`:'';
+  `<img src="${fichaFoto}"><p class="small">Foto do equipamento (cadastro)</p>`:''; 
 }
 function lerFicha(){
  return {tag:document.getElementById('fiTag').value.trim(),
@@ -828,30 +828,42 @@ async function exportarExcel(){
   alert('Gerencial gerada. Apontamentos gravados: '+gravados+(criadas?'. Linhas novas: '+criadas:'')+'. Agora toca em Compartilhar ou Baixar.');
  }catch(e){alert('Erro ao gerar: '+e.message)}
 }
-// ---------- NUVEM (GOOGLE DRIVE) ----------
-const LINK_NUVEM='https://drive.google.com/uc?export=download&id=1NFGgoGCDpQ3YyjA5xS7hmgLoxNec-N0M';
+// ---------- NUVEM (PONTE GOOGLE DRIVE) ----------
+const LINK_NUVEM='https://script.google.com/macros/s/AKfycbxcsi9XM8bJbpylJSkD0Bf0zU0OER6QhP7rwLhZeO3mI4aymhBmIcikpL1ScfZbl5Zi/exec';
 async function atualizarNuvem(){
- if(!confirm('Atualizar da nuvem? Os dados atuais são substituídos pelo backup publicado no Google Drive.'))return;
  try{
-  let resp=await fetch(LINK_NUVEM,{cache:'no-store'});
+  alert('Baixando da nuvem, espera um pouco...');
+  let resp=await fetch(LINK_NUVEM,{cache:'no-store',redirect:'follow'});
   if(!resp.ok)throw new Error('resposta '+resp.status);
-  let buf=await resp.arrayBuffer();
-  let cab=new Uint8Array(buf.slice(0,2));
-  if(cab[0]!=0x50||cab[1]!=0x4B)throw new Error('não veio o arquivo zip');
-  let zip=await JSZip.loadAsync(buf);
+  let pacote=await resp.json();
+  if(pacote.erro)throw new Error(pacote.erro);
+  let b64=pacote.base64||pacote.conteudo||pacote.dados||pacote.arquivo||pacote.data||pacote.b64||'';
+  if(!b64){
+   let textos=Object.values(pacote).filter(v=>typeof v=='string');
+   b64=textos.sort((a,b)=>b.length-a.length)[0]||'';
+  }
+  if(!b64)throw new Error('a ponte respondeu sem o arquivo');
+  let bin=atob(b64.replace(/\s/g,''));
+  let bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  if(bytes[0]!=0x50||bytes[1]!=0x4B)throw new Error('não veio o arquivo zip');
+  let zip=await JSZip.loadAsync(bytes);
   let dados=JSON.parse(await zip.file('dados.json').async('string'));
+  let nome=pacote.nome||'backup da nuvem';
+  if(!confirm('Baixei: '+nome+'\n\nSubstituir os dados atuais por esse backup?'))return;
   await restaurarDados(dados);
+  let chaves=await lerChaves();
+  for(let k of chaves)if(String(k).startsWith('foto_'))await apagarChave(k);
   let nomes=Object.keys(zip.files).filter(n=>n.startsWith('fotos/')&&n.endsWith('.jpg'));
-  for(let nome of nomes){
-   let id=nome.slice(6,-4);
-   let b64=await zip.file(nome).async('base64');
-   await salvar('foto_'+id,'data:image/jpeg;base64,'+b64);
+  for(let nomeFoto of nomes){
+   let id=nomeFoto.slice(6,-4);
+   let fotoB64=await zip.file(nomeFoto).async('base64');
+   await salvar('foto_'+id,'data:image/jpeg;base64,'+fotoB64);
   }
   await atualizarFotosIds();montarAreas();trocarAba('prog');
   alert('Atualizado da nuvem: '+equipamentos.length+' equipamentos e '+nomes.length+' foto(s)');
  }catch(e){
-  alert('O Google bloqueou o download automático ('+e.message+'). Vou abrir o link: baixe o arquivo e depois use Importar backup.');
-  window.open(LINK_NUVEM,'_blank');
+  alert('Não consegui atualizar da nuvem ('+e.message+'). Nada foi alterado.');
  }
 }
 // ---------- BACKUP ----------
