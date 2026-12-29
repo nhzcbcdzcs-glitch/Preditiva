@@ -67,7 +67,7 @@ label{font-size:13.5px;font-weight:600;color:#33415c}
 }
 </style></head><body>
 <header><h1>Preditiva Unipar</h1>
-<div class="assinatura">Desenvolvido por Allan de Souza Scheiner • v29/12</div>
+<div class="assinatura">Desenvolvido por Allan de Souza Scheiner • v29/12b</div>
 <div id="total">Importe a planilha pra começar</div></header>
 <main>
 <section id="telaLista">
@@ -774,14 +774,28 @@ async function abrirAbaXml(zip,nomeAba){
  let sd=new DOMParser().parseFromString(await zip.file(caminho).async('string'),'text/xml');
  return {doc,sd,caminho};
 }
+function indiceColuna(ref){
+ let letras=ref.replace(/\d/g,''),n=0;
+ for(let i=0;i<letras.length;i++)n=n*26+(letras.charCodeAt(i)-64);
+ return n;
+}
 function definirCelula(sd,ref,valor,ehData){
  const NS=sd.documentElement.namespaceURI;let c=null;
  sd.querySelectorAll('c').forEach(el=>{if(el.getAttribute('r')==ref)c=el});
  if(!c){let num=ref.replace(/\D/g,''),linha=null;
   sd.querySelectorAll('row').forEach(r=>{if(r.getAttribute('r')==num)linha=r});
   if(!linha){linha=sd.createElementNS(NS,'row');linha.setAttribute('r',num);
-   sd.querySelector('sheetData').appendChild(linha)}
-  c=sd.createElementNS(NS,'c');c.setAttribute('r',ref);linha.appendChild(c)}
+   let sheetData=sd.querySelector('sheetData'),seguinte=null;
+   sheetData.querySelectorAll('row').forEach(r=>{
+    if(!seguinte&&(+r.getAttribute('r')||0)>+num)seguinte=r});
+   if(seguinte)sheetData.insertBefore(linha,seguinte);
+   else sheetData.appendChild(linha)}
+  c=sd.createElementNS(NS,'c');c.setAttribute('r',ref);
+  let seguinte=null;
+  linha.querySelectorAll('c').forEach(el=>{
+   if(!seguinte&&indiceColuna(el.getAttribute('r')||'')>indiceColuna(ref))seguinte=el});
+  if(seguinte)linha.insertBefore(c,seguinte);
+  else linha.appendChild(c)}
  c.removeAttribute('t');while(c.firstChild)c.removeChild(c.firstChild);
  if(valor!==''&&valor!=null){
   if(ehData){let v=sd.createElementNS(NS,'v');v.textContent=valor;c.appendChild(v)}
@@ -812,7 +826,10 @@ function limparApontamentosCR(sd,mesAtual){
   row.removeAttribute('hidden');
   [...row.querySelectorAll('c')].forEach(c=>{
    let col=(c.getAttribute('r')||'').replace(/\d/g,'');
-   if(['F','I','J','L'].includes(col))row.removeChild(c);
+   if(['F','I','J','L'].includes(col)){
+    c.removeAttribute('t');
+    while(c.firstChild)c.removeChild(c.firstChild);
+   }
   });
  });
 }
