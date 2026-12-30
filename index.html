@@ -74,13 +74,14 @@ label{font-size:13.5px;font-weight:600;color:#33415c}
 }
 </style></head><body>
 <header><h1>Preditiva Unipar</h1>
-<div class="assinatura">Desenvolvido por Allan de Souza Scheiner • v30/12a</div>
+<div class="assinatura">Desenvolvido por Allan de Souza Scheiner • v30/12b</div>
 <div id="total">Importe a planilha pra começar</div></header>
 <main>
 <section id="telaLista">
 <div id="painelFechamento">
-<b>Fechamento:</b> toque nos equipamentos que são <span style="color:#c62828">exceção</span> pra marcar de vermelho.
+<b>Fechamento:</b> escolha o mês, toque nos equipamentos que são <span style="color:#c62828">exceção</span> pra marcar de vermelho.
 Depois lance Normal em todos os restantes pendentes da lista. Por fim, trate as exceções uma a uma.
+<label>Mês do fechamento</label><select id="mesFechamento" onchange="atualizarMesFechamento()"></select>
 <label>Data do lançamento em massa</label><input type="date" id="dataMassa">
 <label>Responsável</label><input id="respMassa" value="Allan de Souza Scheiner">
 <button class="verde" onclick="lancarMassa()">✔ Lançar Medido/Normal nos restantes pendentes</button>
@@ -120,7 +121,7 @@ Depois lance Normal em todos os restantes pendentes da lista. Por fim, trate as 
 <button class="menuItem" onclick="document.getElementById('arqBackup').click()"><span class="micone">♻️</span><span><b>Importar backup</b><span>Restaurar de um arquivo salvo (.json ou .zip)</span></span><span class="seta">›</span></button>
 <button class="menuItem" onclick="atualizarNuvem()"><span class="micone">☁️</span><span><b>Atualizar da nuvem</b><span>Baixa o backup publicado no Google Drive</span></span><span class="seta">›</span></button>
 <button class="menuItem" onclick="enviarNuvem()"><span class="micone">⬆️</span><span><b>Enviar pra nuvem</b><span>Publica o backup completo no Google Drive</span></span><span class="seta">›</span></button>
-<button class="menuItem" onclick="alternarFechamento()"><span class="micone">🧾</span><span><b>Modo fechamento</b><span>Exceções e lançamento em massa</span></span><span class="seta">›</span></button>
+<button class="menuItem" onclick="alternarFechamento()"><span class="micone">🧾</span><span><b>Modo fechamento</b><span>Exceções e lançamento em massa, inclusive retroativo</span></span><span class="seta">›</span></button>
 <button class="menuItem" onclick="abrirNovo()"><span class="micone">➕</span><span><b>Novo equipamento</b><span>Cadastrar em campo</span></span><span class="seta">›</span></button>
 <button class="menuItem" onclick="otimizarFotos()"><span class="micone">🗜️</span><span><b>Otimizar fotos</b><span>Deixar as fotos mais leves</span></span><span class="seta">›</span></button>
 <div id="areaCompartilhar"></div>
@@ -150,10 +151,12 @@ let modoFechamento=false,excecoes=new Set(),ultimoLote=null,soExcecoes=false;
 let fichaEquipId=null,fichaIdx=null,fichaFoto=null,fichaFotoFalha=null;
 let fotosIds=new Set(),ultimoArquivo=null,ultimoNome='';
 let inicioProgresso=null,timerProgresso=null;
+let mesFechamentoSel=new Date().toISOString().slice(0,7);
 const RESPONSAVEL_PADRAO='Allan de Souza Scheiner';
 const JUSTIFICATIVAS=['Sem nível para operar','Equipamento desligado','Fora de operação','Manutenção — Nota SAP','Acesso indisponível','Condição insegura','Carregamento de carreta','Baixa eficiência'];
 const CATEGORIAS=['Medição','Operação — rodízio','Operação — equipamento desligado','Manutenção — Nota SAP','Preditiva — não coletado','Extra'];
 const AREAS_CORRIGIDAS={'BERTRAMS':'BERTRANS','ULTILIDADES':'UTILIDADES','HIPO':'HIPOCLORITO'};
+const NOMES_MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const chave=x=>x.id;
 const corrigirArea=a=>AREAS_CORRIGIDAS[String(a||'').trim().toUpperCase()]||a;
@@ -219,8 +222,15 @@ function ehExtra(x,data,situacao){
  if(situacao!='Medido'||!data)return false;
  return !noMes(x,+String(data).slice(5,7));
 }
+function feitoNoMesRef(x,mes){
+ return (apontamentos[chave(x)]||[]).some(ap=>String(ap.data).startsWith(mes));
+}
 function feitoNoMes(x){let a=new Date(),p=a.getFullYear()+'-'+String(a.getMonth()+1).padStart(2,'0');
- return (apontamentos[chave(x)]||[]).some(ap=>String(ap.data).startsWith(p))}
+ return feitoNoMesRef(x,p)}
+function feitoRef(x){
+ if(modoFechamento||soExcecoes)return feitoNoMesRef(x,mesFechamentoSel);
+ return feitoNoMes(x);
+}
 function extraNoMes(x){let a=new Date(),p=a.getFullYear()+'-'+String(a.getMonth()+1).padStart(2,'0');
  return (apontamentos[chave(x)]||[]).some(ap=>String(ap.data).startsWith(p)&&ap.categoria=='Extra')}
 function fichasDe(x){return fichas[x.id]||[]}
@@ -264,10 +274,30 @@ function sincronizarFichas(){
 function montarMesesFicha(){
  let sel=document.getElementById('fMesFicha'),atualSel=sel.value;
  let meses=[...new Set(Object.values(fichas).flat().map(f=>String(f.data||'').slice(0,7)).filter(m=>m.length==7))].sort().reverse();
- let nomes=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
  sel.innerHTML='<option value="">🗓️ Mês da ficha: todos</option>'+
-  meses.map(m=>`<option value="${m}">🗓️ ${nomes[+m.slice(5)-1]}/${m.slice(0,4)}</option>`).join('');
+  meses.map(m=>`<option value="${m}">🗓️ ${NOMES_MESES[+m.slice(5)-1]}/${m.slice(0,4)}</option>`).join('');
  sel.value=meses.includes(atualSel)?atualSel:'';
+}
+function montarMesesFechamento(){
+ let sel=document.getElementById('mesFechamento');
+ let hoje=new Date(),opcoes=[];
+ for(let i=0;i<12;i++){
+  let d=new Date(hoje.getFullYear(),hoje.getMonth()-i,1);
+  let valor=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+  opcoes.push(`<option value="${valor}">${NOMES_MESES[d.getMonth()]}/${d.getFullYear()}${i==0?' (mês atual)':''}</option>`);
+ }
+ sel.innerHTML=opcoes.join('');
+ sel.value=mesFechamentoSel;
+}
+function atualizarMesFechamento(){
+ mesFechamentoSel=document.getElementById('mesFechamento').value;
+ excecoes.clear();
+ let ano=+mesFechamentoSel.slice(0,4),mes=+mesFechamentoSel.slice(5,7);
+ let ultimoDia=new Date(ano,mes,0).getDate();
+ let hoje=new Date().toISOString().slice(0,10);
+ let dataPadrao=mesFechamentoSel+'-'+String(ultimoDia).padStart(2,'0');
+ document.getElementById('dataMassa').value=dataPadrao>hoje?hoje:dataPadrao;
+ mostrar();
 }
 async function importar(){
  let f=document.getElementById('arquivo').files[0];
@@ -311,9 +341,11 @@ function listaFiltrada(){
  fFicha=document.getElementById('fFicha').value,fNota=document.getElementById('fNota').value,
  fMes=document.getElementById('fMesFicha').value,
  dups=tagsDuplicadas(),base=equipamentos;
- if(abaAtual=='prog')base=base.filter(x=>noMes(x));
- if(abaAtual=='pend')base=base.filter(x=>dups.has(x.tag));
- if(document.getElementById('soPendentes').checked)base=base.filter(x=>noMes(x)&&!feitoNoMes(x));
+ if(modoFechamento||soExcecoes)base=base.filter(x=>noMes(x,+mesFechamentoSel.slice(5,7)));
+ else if(abaAtual=='prog')base=base.filter(x=>noMes(x));
+ if(abaAtual=='pend'&&!modoFechamento&&!soExcecoes)base=base.filter(x=>dups.has(x.tag));
+ if(document.getElementById('soPendentes').checked)
+  base=base.filter(x=>noMes(x,(modoFechamento||soExcecoes)?+mesFechamentoSel.slice(5,7):undefined)&&!feitoRef(x));
  if(fFoto=='COM')base=base.filter(x=>fotosIds.has(x.id));
  if(fFoto=='SEM')base=base.filter(x=>!fotosIds.has(x.id));
  if(fFicha=='COM')base=base.filter(x=>fichasDe(x).length>0);
@@ -321,7 +353,7 @@ function listaFiltrada(){
  if(fNota=='COM')base=base.filter(x=>notaDe(x));
  if(fNota=='SEM')base=base.filter(x=>semNota(x));
  if(fMes)base=base.filter(x=>fichasDe(x).some(f=>String(f.data||'').startsWith(fMes)));
- if(soExcecoes)base=base.filter(x=>excecoes.has(x.id)&&!feitoNoMes(x));
+ if(soExcecoes)base=base.filter(x=>excecoes.has(x.id)&&!feitoRef(x));
  return base.filter(x=>(x.tag+' '+x.desc+' '+x.area).toLowerCase().includes(b)&&(!a||x.area==a)&&(!c||(c=='SEM'?!x.class:x.class==c)));
 }
 function mostrar(){
@@ -340,11 +372,19 @@ function mostrar(){
  document.getElementById('total').textContent=
   '✔ '+feitos+'/'+totalProg+' feitos • '+(totalProg-feitos)+' pendentes'+(extras?' • ➕ '+extras+' extra':'')+' • 📷 '+comFoto+'/'+ativos.length+
   ' fotos • 📋 '+totalFichas+' ficha'+(totalFichas==1?'':'s')+' • 📝 '+totalSemNota+' sem nota • 🌙 '+hib+' hibernados • Base '+equipamentos.length;
- document.getElementById('infoFechamento').textContent=excecoes.size+' exceção(ões) marcada(s)';
+ if(modoFechamento||soExcecoes){
+  let progMes=equipamentos.filter(x=>noMes(x,+mesFechamentoSel.slice(5,7)));
+  let feitosMes=new Set(progMes.filter(x=>feitoNoMesRef(x,mesFechamentoSel)).map(x=>x.tag)).size;
+  document.getElementById('infoFechamento').textContent=
+   'Fechamento de '+NOMES_MESES[+mesFechamentoSel.slice(5,7)-1]+'/'+mesFechamentoSel.slice(0,4)+
+   ': '+feitosMes+'/'+new Set(progMes.map(x=>x.tag)).size+' apontados • '+excecoes.size+' exceção(ões) marcada(s)';
+ }else{
+  document.getElementById('infoFechamento').textContent=excecoes.size+' exceção(ões) marcada(s)';
+ }
  document.getElementById('lista').innerHTML=lista.slice(0,300).map(x=>{
   let i=equipamentos.indexOf(x),cls=x.class=='Hibernado'?'hib':x.class.includes('Chesterton')?'ches':'';
   let n=(apontamentos[chave(x)]||[]).length,dup=dups.has(x.tag),exc=excecoes.has(x.id);
-  let nf=fichasDe(x).length,nota=notaDe(x),feito=feitoNoMes(x);
+  let nf=fichasDe(x).length,nota=notaDe(x),feito=feitoRef(x);
   return `<div class="card ${feito?'feitoCard':''} ${x.class=='Hibernado'?'hibernado':''} ${dup?'duplicado':''} ${exc?'excecao':''}" onclick="clicarCard(${i})">
   <div><span class="tag">${esc(x.tag)}</span><span class="desc">${esc(x.desc)}</span>
   <div class="small">📍 ${esc(x.area)} • Rodízio: ${esc(x.rodizio)}</div>
@@ -355,13 +395,13 @@ function mostrar(){
   ${nota?`<span class="badge notaOk">📝 Nota ${esc(nota)}</span>`:(semNota(x)?'<span class="badge semNota">⚠️ Sem nota</span>':'')}
   ${dup?'<span class="badge dup">⚠ TAG duplicada</span>':''}
   ${exc?'<span class="badge exc">⛔ exceção</span>':''}
-  ${extraNoMes(x)?'<span class="badge novo">➕ extra</span>':''}
-  ${feito?'<span class="badge feito">✔ feito</span>':(n?`<span class="badge feito">✔ ${n} apont.</span>`:'')}
+  ${extraNoMes(x)&&!modoFechamento&&!soExcecoes?'<span class="badge novo">➕ extra</span>':''}
+  ${feito?'<span class="badge feito">✔ feito</span>':(n&&!modoFechamento&&!soExcecoes?`<span class="badge feito">✔ ${n} apont.</span>`:'')}
   </div>
-  ${!feito&&x.class!='Hibernado'?`<button class="mini verde" onclick="event.stopPropagation();okDireto(${i})">✔ OK</button>`:''}
+  ${!feito&&x.class!='Hibernado'&&!modoFechamento&&!soExcecoes?`<button class="mini verde" onclick="event.stopPropagation();okDireto(${i})">✔ OK</button>`:''}
   </div>`}).join('')+(lista.length>300?'<p>Mostrando 300. Use a busca ou filtro.</p>':'')
   +(!lista.length?'<p>Nenhum equipamento com esses filtros.</p>':'')
-  +(abaAtual=='pend'&&!lista.length?'<p>🎉 Nenhuma duplicidade pendente.</p>':'')
+  +(abaAtual=='pend'&&!lista.length&&!soExcecoes?'<p>🎉 Nenhuma duplicidade pendente.</p>':'')
   +(soExcecoes&&!lista.length?'<p>🎉 Exceções tratadas. Desmarque "Só pendentes do mês" pra voltar à lista completa.</p>':'');
 }
 function clicarCard(i){
@@ -371,10 +411,14 @@ function clicarCard(i){
 }
 function alternarFechamento(){
  modoFechamento=!modoFechamento;soExcecoes=false;
- if(modoFechamento)trocarAba('prog');
+ if(modoFechamento){
+  mesFechamentoSel=new Date().toISOString().slice(0,7);
+  trocarAba('prog');
+  montarMesesFechamento();
+  document.getElementById('dataMassa').value=new Date().toISOString().slice(0,10);
+ }
  document.getElementById('painelFechamento').style.display=modoFechamento?'block':'none';
- document.getElementById('dataMassa').value=new Date().toISOString().slice(0,10);
- if(!modoFechamento)excecoes.clear();
+ if(!modoFechamento){excecoes.clear();mesFechamentoSel=new Date().toISOString().slice(0,7)}
  mostrar();
 }
 function tratarExcecoes(){
@@ -383,7 +427,7 @@ function tratarExcecoes(){
  document.getElementById('painelFechamento').style.display='none';
  document.getElementById('soPendentes').checked=true;
  mostrar();
- alert('Agora clique numa exceção pra apontar como Não medido. Cada uma tratada some da lista.');
+ alert('Agora clique numa exceção pra apontar como Não medido, com data de '+NOMES_MESES[+mesFechamentoSel.slice(5,7)-1]+'/'+mesFechamentoSel.slice(0,4)+'. Cada uma tratada some da lista.');
 }
 async function persistir(){
  await salvar('equipamentos',equipamentos);await salvar('apontamentos',apontamentos);
@@ -405,9 +449,11 @@ async function lancarMassa(){
  let data=document.getElementById('dataMassa').value;
  let resp=document.getElementById('respMassa').value.trim()||RESPONSAVEL_PADRAO;
  if(!data)return alert('Informe a data');
- let alvos=listaFiltrada().filter(x=>noMes(x)&&!feitoNoMes(x)&&!excecoes.has(x.id));
+ if(data.slice(0,7)!=mesFechamentoSel)
+  return alert('A data ('+data.split('-').reverse().join('/')+') não é de '+NOMES_MESES[+mesFechamentoSel.slice(5,7)-1]+'/'+mesFechamentoSel.slice(0,4)+', que é o mês do fechamento escolhido.');
+ let alvos=listaFiltrada().filter(x=>noMes(x,+mesFechamentoSel.slice(5,7))&&!feitoNoMesRef(x,mesFechamentoSel)&&!excecoes.has(x.id));
  if(!alvos.length)return alert('Nenhum pendente restante na lista atual');
- if(!confirm('Lançar Medido/Normal em '+alvos.length+' equipamentos, mantendo '+excecoes.size+' exceção(ões) de fora?'))return;
+ if(!confirm('Lançar Medido/Normal em '+alvos.length+' equipamentos de '+NOMES_MESES[+mesFechamentoSel.slice(5,7)-1]+'/'+mesFechamentoSel.slice(0,4)+', mantendo '+excecoes.size+' exceção(ões) de fora?'))return;
  ultimoLote=JSON.stringify(apontamentos);
  alvos.forEach(x=>{apontamentos[chave(x)]=apontamentos[chave(x)]||[];
   apontamentos[chave(x)].push(novoAp(x,data,'Medido','','Medição',resp,''))});
@@ -457,6 +503,7 @@ async function abrir(i){
    <br><button class="mini laranja" onclick="abrirFichaSalva(${o.idx})">📋 Abrir / editar ficha</button>
    <button class="mini perigo" onclick="excluirFicha(${o.idx})">🗑️ Excluir</button></div>`).join('');
  let hoje=new Date().toISOString().slice(0,10);
+ let dataPadraoAp=soExcecoes?mesFechamentoSel+'-15':hoje;
  let d=document.getElementById('detalhe');d.style.display='block';d.scrollTop=0;
  d.innerHTML=`<div class="caixa"><button onclick="document.getElementById('detalhe').style.display='none';mostrar()">← Voltar</button>
  <h2>${esc(atual.tag)} ${atual.class=='Hibernado'?'🌙':''}</h2>${foto?`<img src="${foto}">`:''}
@@ -473,7 +520,7 @@ async function abrir(i){
   :'<button class="cinza" onclick="hibernar()">🌙 Hibernar equipamento</button>'}
  <label>Foto do equipamento (tirar outra substitui a atual)</label><input type="file" accept="image/*" onchange="salvarFoto(this)">
  <h3 id="tituloAp">Novo apontamento</h3>
- <label>Data (pode ser retroativa)</label><input type="date" id="apData" value="${hoje}">
+ <label>Data (pode ser retroativa)</label><input type="date" id="apData" value="${dataPadraoAp}">
  <label>Situação</label><select id="apSituacao" onchange="atualizarFormAp()">
   <option>Medido</option><option>Não medido</option></select>
  <div id="blocoJustificativa" style="display:none">
@@ -557,8 +604,9 @@ async function salvarApontamento(){
  let k=chave(atual);apontamentos[k]=apontamentos[k]||[];
  if(editandoAp!==null)apontamentos[k][editandoAp]=ap;
  else{
-  if(feitoNoMes(atual)&&ap.data.slice(0,7)==new Date().toISOString().slice(0,7)
-   &&!confirm(atual.tag+' já tem apontamento neste mês. Lançar outro?'))return;
+  let mesAp=ap.data.slice(0,7);
+  if(feitoNoMesRef(atual,mesAp)
+   &&!confirm(atual.tag+' já tem apontamento em '+NOMES_MESES[+mesAp.slice(5,7)-1]+'/'+mesAp.slice(0,4)+'. Lançar outro?'))return;
   apontamentos[k].push(ap);
  }
  excecoes.delete(atual.id);
@@ -882,11 +930,11 @@ function mesDeValor(v){
 function mostrarTodasLinhas(sd){
  sd.querySelectorAll('row').forEach(row=>row.removeAttribute('hidden'));
 }
-function limparApontamentosCR(sd,mesAtual){
+function limparApontamentosCR(sd,meses){
  let linhasMes=new Set();
  (abas['Cumprimento rota']||[]).forEach((r,i)=>{
   if(i<9)return;
-  if(mesDeValor(r[13])==mesAtual||mesDeValor(r[8])==mesAtual)linhasMes.add(i+1);
+  if(meses.has(mesDeValor(r[13]))||meses.has(mesDeValor(r[8])))linhasMes.add(i+1);
  });
  sd.querySelectorAll('row').forEach(row=>{
   let num=+row.getAttribute('r')||0;
@@ -969,29 +1017,21 @@ async function exportarExcel(){
    definirCelula(eq.sd,'E'+l,x.class);
   }
   zip.file(eq.caminho,new XMLSerializer().serializeToString(eq.sd));
-  try{
-   let imp=await abrirAbaXml(zip,'IMPRESSÃO');
-   mostrarTodasLinhas(imp.sd);
-   linhasExcluidas.forEach(l=>['A','B','C','D','E'].forEach(c=>definirCelula(imp.sd,c+l,'')));
-   equipamentos.forEach(x=>{let l=x.linhaPlanilha;
-    definirCelula(imp.sd,'A'+l,x.area);definirCelula(imp.sd,'B'+l,x.desc);
-    definirCelula(imp.sd,'C'+l,x.tag);definirCelula(imp.sd,'D'+l,x.rodizio);
-    definirCelula(imp.sd,'E'+l,x.class)});
-   zip.file(imp.caminho,new XMLSerializer().serializeToString(imp.sd));
-  }catch(e){}
-  mostrarProgresso('📤 Exportar gerencial','Limpando apontamentos antigos do mês...',50);await respirar();
+  mostrarProgresso('📤 Exportar gerencial','Limpando apontamentos antigos dos meses do app...',50);await respirar();
   let hoje=new Date();
   let mesAtual=hoje.getFullYear()+'-'+String(hoje.getMonth()+1).padStart(2,'0');
+  let todosAp=Object.values(apontamentos).flat()
+   .filter(ap=>ap.data&&ap.situacao)
+   .sort((a,b)=>a.data.localeCompare(b.data));
+  let mesesAp=new Set(todosAp.map(ap=>ap.data.slice(0,7)));
+  mesesAp.add(mesAtual);
   let cr=await abrirAbaXml(zip,'Cumprimento rota');
-  limparApontamentosCR(cr.sd,mesAtual);
+  limparApontamentosCR(cr.sd,mesesAp);
   let linhasCR=(abas['Cumprimento rota']||[]).map((r,i)=>({r,linha:i+1})).slice(9);
   let gravados=0,criadas=0,proxima=maiorLinha(cr.sd)+1;
-  let todosAp=Object.values(apontamentos).flat()
-   .filter(ap=>ap.data&&ap.data.slice(0,7)==mesAtual);
   for(let i=0;i<todosAp.length;i++){
    let ap=todosAp[i];
    if(i%50==0){mostrarProgresso('📤 Exportar gerencial','Apontamentos do app: '+(i+1)+' de '+todosAp.length,55+(i+1)/Math.max(1,todosAp.length)*25);await respirar()}
-   if(!ap.situacao)continue;
    let mesAp=ap.data.slice(0,7);
    let alvo=linhasCR.find(o=>String(o.r[2]).trim()==ap.tag&&
     (mesDeValor(o.r[13])==mesAp||mesDeValor(o.r[10])==mesAp));
@@ -1018,7 +1058,7 @@ async function exportarExcel(){
    meta=>mostrarProgresso('📤 Exportar gerencial','Gerando o arquivo final...',82+meta.percent*0.18));
   prepararCompartilhar(blob,'Preditiva_Gerencial_atualizada.xlsx');
   fecharProgresso();
-  alert('Gerencial limpa gerada, só com apontamentos do app no mês. Gravados: '+gravados+(criadas?'. Linhas novas: '+criadas:'')+'. Agora toca em Compartilhar ou Baixar.');
+  alert('Gerencial limpa gerada, com apontamentos do app de '+mesesAp.size+' mês(es). Gravados: '+gravados+(criadas?'. Linhas novas: '+criadas:'')+'. Agora toca em Compartilhar ou Baixar.');
  }catch(e){fecharProgresso();alert('Erro ao gerar: '+e.message)}
 }
 // ---------- NUVEM (PONTE GOOGLE DRIVE) ----------
