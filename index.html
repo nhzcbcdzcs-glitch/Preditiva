@@ -40,6 +40,12 @@ button.mini{width:auto;padding:7px 16px;font-size:13.5px;margin:0;border-radius:
 #detalhe .caixa,#telaFicha .caixa{max-width:800px;margin:auto}
 img{width:100%;border-radius:12px;margin:10px 0}.linha{border-bottom:1px solid #e3e9f2;padding:9px 0;font-size:14px;word-break:break-word}
 .linha button.mini{margin-right:6px;margin-top:6px}
+.dadosBloco{border:1px solid #d7e0ec;border-radius:12px;padding:10px 12px;margin:8px 0;background:#f7fafd}
+.dadosTitulo{font-weight:700;color:#0b3d91;margin-bottom:6px;font-size:14.5px}
+.dadosLinha{display:flex;justify-content:space-between;gap:14px;padding:4px 0;border-bottom:1px dashed #e3e9f2;font-size:13.5px}
+.dadosLinha:last-child{border-bottom:0}
+.dadosLinha span{color:#5a6a82;min-width:38%}
+.dadosLinha strong{text-align:right;word-break:break-word}
 label{font-size:13.5px;font-weight:600;color:#33415c}
 #painelFechamento{display:none;background:#fff3e0;border:2px solid #ef6c00;border-radius:12px;padding:12px;margin:8px 0}
 #navInferior{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #d7e0ec;display:grid;grid-template-columns:repeat(4,1fr);z-index:8;padding-bottom:env(safe-area-inset-bottom);box-shadow:0 -2px 10px rgba(20,40,80,.10)}
@@ -61,13 +67,14 @@ label{font-size:13.5px;font-weight:600;color:#33415c}
 #progressoBarra.indeterminada{width:40%!important;animation:vaiEVolta 1.1s ease-in-out infinite alternate}
 @keyframes vaiEVolta{from{margin-left:0}to{margin-left:60%}}
 #progressoPct{font-size:22px;font-weight:700;color:#16233a;margin-top:10px}
+#progressoTempo{font-size:13px;color:#5a6a82;margin-top:6px;min-height:18px}
 @media(min-width:700px){
  #lista{grid-template-columns:repeat(auto-fill,minmax(330px,1fr))}
  .filtros{grid-template-columns:repeat(3,1fr)}
 }
 </style></head><body>
 <header><h1>Preditiva Unipar</h1>
-<div class="assinatura">Desenvolvido por Allan de Souza Scheiner • v29/12c</div>
+<div class="assinatura">Desenvolvido por Allan de Souza Scheiner • v30/12a</div>
 <div id="total">Importe a planilha pra começar</div></header>
 <main>
 <section id="telaLista">
@@ -135,12 +142,14 @@ Depois lance Normal em todos os restantes pendentes da lista. Por fim, trate as 
 <div id="progressoEtapa">Preparando...</div>
 <div id="progressoTrilho"><div id="progressoBarra"></div></div>
 <div id="progressoPct"></div>
+<div id="progressoTempo"></div>
 </div></div>
 <script>
 let equipamentos=[],abas={},apontamentos={},fichas={},linhasExcluidas=[],atual=null,abaAtual='prog',editandoAp=null;
 let modoFechamento=false,excecoes=new Set(),ultimoLote=null,soExcecoes=false;
 let fichaEquipId=null,fichaIdx=null,fichaFoto=null,fichaFotoFalha=null;
 let fotosIds=new Set(),ultimoArquivo=null,ultimoNome='';
+let inicioProgresso=null,timerProgresso=null;
 const RESPONSAVEL_PADRAO='Allan de Souza Scheiner';
 const JUSTIFICATIVAS=['Sem nível para operar','Equipamento desligado','Fora de operação','Manutenção — Nota SAP','Acesso indisponível','Condição insegura','Carregamento de carreta','Baixa eficiência'];
 const CATEGORIAS=['Medição','Operação — rodízio','Operação — equipamento desligado','Manutenção — Nota SAP','Preditiva — não coletado','Extra'];
@@ -150,6 +159,16 @@ const chave=x=>x.id;
 const corrigirArea=a=>AREAS_CORRIGIDAS[String(a||'').trim().toUpperCase()]||a;
 function mostrarProgresso(titulo,etapa,pct){
  let fundo=document.getElementById('progressoFundo');
+ if(fundo.style.display!='flex'||!inicioProgresso){
+  inicioProgresso=Date.now();
+  clearInterval(timerProgresso);
+  timerProgresso=setInterval(()=>{
+   let seg=Math.floor((Date.now()-inicioProgresso)/1000);
+   let min=Math.floor(seg/60),resto=String(seg%60).padStart(2,'0');
+   document.getElementById('progressoTempo').textContent=
+    '⏱️ '+min+':'+resto+' • pode levar alguns minutos, não feche a tela';
+  },1000);
+ }
  fundo.style.display='flex';
  document.getElementById('progressoTitulo').textContent=titulo;
  document.getElementById('progressoEtapa').textContent=etapa;
@@ -166,6 +185,8 @@ function mostrarProgresso(titulo,etapa,pct){
 }
 function fecharProgresso(){
  document.getElementById('progressoFundo').style.display='none';
+ clearInterval(timerProgresso);timerProgresso=null;inicioProgresso=null;
+ document.getElementById('progressoTempo').textContent='';
 }
 const respirar=()=>new Promise(r=>setTimeout(r,30));
 function db(){return new Promise((res,rej)=>{let r=indexedDB.open('preditiva',1);
@@ -205,7 +226,18 @@ function extraNoMes(x){let a=new Date(),p=a.getFullYear()+'-'+String(a.getMonth(
 function fichasDe(x){return fichas[x.id]||[]}
 function notaDe(x){let com=fichasDe(x).filter(f=>String(f.notaSAP||'').trim());
  return com.length?String(com[com.length-1].notaSAP).trim():''}
-function semNota(x){return fichasDe(x).some(f=>!String(f.notaSAP||'').trim())}
+function semNota(x){return fichasDe(x).length>0&&!notaDe(x)}
+function sincronizarNotas(){
+ let alteradas=0;
+ equipamentos.forEach(x=>{
+  let nota=notaDe(x);
+  if(!nota)return;
+  fichasDe(x).forEach(f=>{
+   if(!String(f.notaSAP||'').trim()){f.notaSAP=nota;alteradas++}
+  });
+ });
+ return alteradas;
+}
 function sincronizarFichas(){
  let criados=0;
  Object.keys(fichas).forEach(id=>{
@@ -387,13 +419,28 @@ async function desfazerLote(){
  if(!confirm('Desfazer o último lançamento em massa?'))return;
  apontamentos=JSON.parse(ultimoLote);ultimoLote=null;await persistir();mostrar();
 }
+function formatarValorAba(v){
+ if(typeof v=='number'&&v>30000&&v<60000){
+  let d=new Date(Math.round((v-25569)*86400000));
+  return d.toISOString().slice(0,10).split('-').reverse().join('/');
+ }
+ return String(v);
+}
 async function abrir(i){
  atual=equipamentos[i];editandoAp=null;
  let foto=await ler('foto_'+atual.id)||await ler('foto_'+atual.tag+'_'+atual.area);
  let historico='';
  Object.keys(abas).forEach(nome=>{if(nome=='EQUIPAMENTOS')return;
-  abas[nome].forEach(r=>{if(r.some(v=>String(v).trim()==atual.tag))
-   historico+=`<div class="linha"><b>${esc(nome)}</b><br>${r.filter(v=>v!=='').map(esc).join(' • ')}</div>`})});
+  let cabecalho=abas[nome][0]||[];
+  abas[nome].forEach((r,idx)=>{if(idx==0)return;
+   if(r.some(v=>String(v).trim()==atual.tag)){
+    let linhas=r.map((v,c)=>{
+     if(v===''||v==null)return '';
+     let rotulo=String(cabecalho[c]||'').trim()||('Coluna '+(c+1));
+     return `<div class="dadosLinha"><span>${esc(rotulo)}</span><strong>${esc(formatarValorAba(v))}</strong></div>`;
+    }).join('');
+    historico+=`<div class="dadosBloco"><div class="dadosTitulo">${esc(nome)}</div>${linhas}</div>`;
+   }})});
  let listaAp=(apontamentos[chave(atual)]||[]).map((ap,idx)=>({ap,idx})).reverse().map(o=>
   `<div class="linha"><b>${esc(o.ap.data)}</b> • ${esc(o.ap.situacao||o.ap.tipo||'')} ${o.ap.justificativa?'• '+esc(o.ap.justificativa):''}
    ${o.ap.categoria?'<br>Categoria: '+esc(o.ap.categoria):''}${o.ap.obs?'<br>'+esc(o.ap.obs):''}
@@ -401,9 +448,12 @@ async function abrir(i){
    <br><button class="mini sec" onclick="editarAp(${o.idx})">✏️ Editar</button>
    <button class="mini laranja" onclick="abrirFicha(${o.idx})">📋 Ficha</button>
    <button class="mini perigo" onclick="excluirAp(${o.idx})">🗑️ Excluir</button></div>`).join('');
+ let notaEquip=notaDe(atual);
  let listaFichas=(fichas[atual.id]||[]).map((f,idx)=>({f,idx})).reverse().map(o=>
   `<div class="linha"><b>${esc(o.f.data)}</b> • ${esc(o.f.criticidade)} • ${esc(o.f.falha||'')}
-   <br>${String(o.f.notaSAP||'').trim()?'<span class="badge notaOk">📝 Nota '+esc(o.f.notaSAP)+'</span>':'<span class="badge semNota">⚠️ Sem nota</span>'}
+   <br>${String(o.f.notaSAP||'').trim()?'<span class="badge notaOk">📝 Nota '+esc(o.f.notaSAP)+'</span>'
+    :(notaEquip?'<span class="badge notaOk">📝 Nota '+esc(notaEquip)+'</span>'
+    :'<span class="badge semNota">⚠️ Sem nota</span>')}
    <br><button class="mini laranja" onclick="abrirFichaSalva(${o.idx})">📋 Abrir / editar ficha</button>
    <button class="mini perigo" onclick="excluirFicha(${o.idx})">🗑️ Excluir</button></div>`).join('');
  let hoje=new Date().toISOString().slice(0,10);
@@ -525,12 +575,14 @@ async function abrirFicha(apIdx){
   responsavel:ap?ap.responsavel:RESPONSAVEL_PADRAO,
   situacao:ap?ap.situacao:'Medido',
   justificativa:ap?ap.justificativa:'',categoria:ap?ap.categoria:'',
-  falha:ap?ap.obs:'',criticidade:'Média',recomendacao:'',notaSAP:'',fotoFalha:null
+  falha:ap?ap.obs:'',criticidade:'Média',recomendacao:'',notaSAP:notaDe(atual),fotoFalha:null
  });
 }
 async function abrirFichaSalva(idx){
  fichaIdx=idx;fichaFotoFalha=fichas[atual.id][idx].fotoFalha||null;
- mostrarTelaFicha({...fichas[atual.id][idx]});
+ let f={...fichas[atual.id][idx]};
+ if(!String(f.notaSAP||'').trim())f.notaSAP=notaDe(atual);
+ mostrarTelaFicha(f);
 }
 async function mostrarTelaFicha(f){
  fichaEquipId=atual.id;
@@ -638,6 +690,11 @@ async function salvarFichaSilencioso(){
  let f=lerFicha();fichas[fichaEquipId]=fichas[fichaEquipId]||[];
  if(fichaIdx!==null)fichas[fichaEquipId][fichaIdx]=f;
  else{fichas[fichaEquipId].push(f);fichaIdx=fichas[fichaEquipId].length-1}
+ if(f.notaSAP){
+  fichas[fichaEquipId].forEach(outra=>{
+   if(!String(outra.notaSAP||'').trim())outra.notaSAP=f.notaSAP;
+  });
+ }
  sincronizarFichas();
  await persistir();
 }
@@ -1106,7 +1163,7 @@ async function restaurarDados(dados){
  if(!dados.equipamentos)throw new Error('sem equipamentos');
  equipamentos=dados.equipamentos;abas=dados.abas||{};apontamentos=dados.apontamentos||{};
  fichas=dados.fichas||{};linhasExcluidas=dados.linhasExcluidas||[];
- preparar();sincronizarFichas();await persistir();await salvar('abas',abas);
+ preparar();sincronizarNotas();sincronizarFichas();await persistir();await salvar('abas',abas);
 }
 async function importarBackup(input){
  let f=input.files[0];if(!f)return;
@@ -1189,7 +1246,7 @@ function salvarFoto(input){
 (async()=>{equipamentos=await ler('equipamentos')||[];abas=await ler('abas')||{};
  apontamentos=await ler('apontamentos')||{};fichas=await ler('fichas')||{};
  linhasExcluidas=await ler('linhasExcluidas')||[];
- preparar();if(sincronizarFichas())await persistir();
+ preparar();let mudou=sincronizarNotas();if(sincronizarFichas()||mudou)await persistir();
  await atualizarFotosIds();montarAreas();mostrar()})();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
