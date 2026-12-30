@@ -16,6 +16,7 @@ button{width:100%;padding:12px;background:#0b3d91;color:#fff;border:0;border-rad
 #busca{border-radius:22px;padding:12px 16px}
 .filtros{display:grid;grid-template-columns:1fr 1fr;gap:6px}.filtros select{border-radius:18px;padding:8px 10px;font-size:13px;margin:2px 0}
 .check{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;margin:7px 2px}.check input{width:auto}
+#contagemLista{font-size:13px;font-weight:700;color:#0b3d91;margin:8px 2px 2px}
 #lista{display:grid;grid-template-columns:1fr;gap:7px;margin-top:7px}
 .card{background:#fff;padding:9px 11px;border-radius:12px;cursor:pointer;border-left:5px solid #ef6c00;box-shadow:0 1px 4px rgba(20,40,80,.1);display:flex;justify-content:space-between;gap:8px;align-items:center}
 .feitoCard{border-left-color:#2e7d32}.hibernado{background:#e6e9ee;border-left-color:#9aa3ad;opacity:.8}
@@ -55,7 +56,7 @@ details.abaDados summary{padding:12px;font-weight:700;color:#0b3d91;cursor:point
 @media(min-width:700px){#lista{grid-template-columns:repeat(auto-fill,minmax(330px,1fr))}.filtros{grid-template-columns:repeat(3,1fr)}}
 </style></head><body>
 <header><h1>Preditiva Unipar</h1>
-<div class="assinatura">Desenvolvido por Allan de Souza Scheiner • v30/12c</div>
+<div class="assinatura">Desenvolvido por Allan de Souza Scheiner • v30/12d</div>
 <div id="total">Importe a planilha pra começar</div></header>
 <main>
 <section id="telaLista">
@@ -72,6 +73,7 @@ details.abaDados summary{padding:12px;font-weight:700;color:#0b3d91;cursor:point
 <input id="busca" placeholder="🔎 Buscar TAG, equipamento ou área" oninput="mostrar()">
 <div class="filtros" id="filtros"></div>
 <label class="check"><input type="checkbox" id="soPendentes" onchange="if(!this.checked)soExcecoes=false;mostrar()"> Só pendentes do mês</label>
+<div id="contagemLista"></div>
 <div id="lista"></div></section>
 <section id="telaMais" style="display:none">
 <h2 style="margin:6px 2px">Mais</h2>
@@ -271,7 +273,8 @@ function mostrar(){
    ': '+new Set(pm.filter(x=>feitoRefMes(x,mesFechamentoSel)).map(x=>x.tag)).size+'/'+
    new Set(pm.map(x=>x.tag)).size+' apontados • '+excecoes.size+' exceção(ões) marcada(s)';
  }else $('infoFechamento').textContent=excecoes.size+' exceção(ões) marcada(s)';
- $('lista').innerHTML=lista.slice(0,300).map(x=>{
+ $('contagemLista').textContent=lista.length+' equipamento(s) nesta lista';
+ $('lista').innerHTML=lista.map(x=>{
   let i=equipamentos.indexOf(x),n=(apontamentos[x.id]||[]).length,nf=fichasDe(x).length;
   let nota=notaDe(x),feito=feitoRef(x),exc=excecoes.has(x.id);
   return `<div class="card ${feito?'feitoCard':''} ${x.class=='Hibernado'?'hibernado':''} ${dups.has(x.tag)?'duplicado':''} ${exc?'excecao':''}" onclick="clicarCard(${i})">
@@ -289,7 +292,6 @@ function mostrar(){
   </div>
   ${!feito&&x.class!='Hibernado'&&!modoFechamento&&!soExcecoes?`<button class="mini verde" onclick="event.stopPropagation();okDireto(${i})">✔ OK</button>`:''}
   </div>`}).join('')+
-  (lista.length>300?'<p>Mostrando 300. Use a busca ou filtro.</p>':'')+
   (!lista.length?'<p>Nenhum equipamento com esses filtros.</p>':'')+
   (soExcecoes&&!lista.length?'<p>🎉 Exceções tratadas. Desmarque "Só pendentes do mês".</p>':'');
 }
@@ -481,7 +483,7 @@ async function abrirFicha(apIdx){
  let ap=apIdx>=0?(apontamentos[atual.id]||[])[apIdx]:null;
  fichaIdx=null;fichaFotoFalha=null;
  mostrarTelaFicha({tag:atual.tag,desc:atual.desc,area:atual.area,
-  data:ap?ap.data:hojeISO(),responsavel:ap?ap.responsavel:RESP,
+  data:ap?ap.data:hojeISO(),[STRIPPED]
   situacao:ap?ap.situacao:'Medido',justificativa:ap?ap.justificativa:'',
   categoria:ap?ap.categoria:'',falha:ap?ap.obs:'',criticidade:'Média',
   recomendacao:'',notaSAP:notaDe(atual),fotoFalha:null});
@@ -537,7 +539,7 @@ function escolherFotoFalha(input){let f=input.files[0];if(!f)return;
 function removerFotoFalha(){fichaFotoFalha=null;
  $('fotoFichaBox').innerHTML=fichaFoto?`<img src="${fichaFoto}"><p class="small">Foto do equipamento (cadastro)</p>`:''}
 function lerFicha(){return{tag:$('fiTag').value.trim(),desc:$('fiDesc').value.trim(),
- area:$('fiArea').value.trim(),data:$('fiData').value,responsavel:$('fiResp').value.trim(),
+ area:$('fiArea').value.trim(),data:$('fiData').value,[STRIPPED]
  situacao:$('fiSituacao').value,justificativa:$('fiJust').value,categoria:$('fiCat').value,
  falha:$('fiFalha').value.trim(),criticidade:$('fiCrit').value,
  recomendacao:$('fiRec').value.trim(),notaSAP:$('fiNota').value.trim(),fotoFalha:fichaFotoFalha}}
