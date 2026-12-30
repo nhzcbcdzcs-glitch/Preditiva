@@ -1,408 +1,297 @@
-<!DOCTYPE html>
-<html lang="pt-BR"><head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Preditiva Unipar</title><link rel="manifest" href="manifest.json">
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
-*{box-sizing:border-box}
-body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;margin:0;background:#eef2f7;color:#16233a}
-header{background:linear-gradient(135deg,#0a2f6e,#0b3d91);color:#fff;padding:14px 16px 12px;position:sticky;top:0;z-index:5;box-shadow:0 2px 10px rgba(10,47,110,.35)}
-h1{margin:0;font-size:21px;letter-spacing:.2px}
-.assinatura{font-size:11px;opacity:.75;margin-top:1px}
+*{box-sizing:border-box}body{font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;margin:0;background:#eef2f7;color:#16233a}
+header{background:linear-gradient(135deg,#0a2f6e,#0b3d91);color:#fff;padding:14px 16px 12px;position:sticky;top:0;z-index:5}
+h1{margin:0;font-size:21px}.assinatura{font-size:11px;opacity:.75}
 #total{font-size:12.5px;margin-top:7px;background:rgba(255,255,255,.14);border-radius:9px;padding:7px 9px;line-height:1.5}
 main{padding:10px 10px 92px;max-width:1200px;margin:auto}
 input,select,textarea{width:100%;padding:11px;margin:4px 0;border:1px solid #c3cede;border-radius:11px;font-size:15px;background:#fff;font-family:inherit}
 button{width:100%;padding:12px;background:#0b3d91;color:#fff;border:0;border-radius:11px;font-size:15px;font-weight:600;margin:4px 0;cursor:pointer;font-family:inherit}
-button.sec{background:#fff;color:#0b3d91;border:1.5px solid #0b3d91}
-button.perigo{background:#c62828}button.cinza{background:#616161}button.verde{background:#2e7d32}button.laranja{background:#ef6c00}
-button.mini{width:auto;padding:7px 16px;font-size:13.5px;margin:0;border-radius:9px}
-#busca{border-radius:22px;padding:12px 16px;border:1.5px solid #c3cede;box-shadow:0 1px 4px rgba(20,40,80,.08)}
-.filtros{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.filtros select{border-radius:18px;padding:8px 10px;font-size:13px;margin:2px 0}
+.sec{background:#fff;color:#0b3d91;border:1.5px solid #0b3d91}.perigo{background:#c62828}.cinza{background:#616161}.verde{background:#2e7d32}.laranja{background:#ef6c00}
+.mini{width:auto;padding:7px 16px;font-size:13.5px;margin:0;border-radius:9px}
+#busca{border-radius:22px;padding:12px 16px}
+.filtros{display:grid;grid-template-columns:1fr 1fr;gap:6px}.filtros select{border-radius:18px;padding:8px 10px;font-size:13px;margin:2px 0}
 .check{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;margin:7px 2px}.check input{width:auto}
 #lista{display:grid;grid-template-columns:1fr;gap:7px;margin-top:7px}
-.card{background:#fff;padding:9px 11px;border-radius:12px;cursor:pointer;border-left:5px solid #ef6c00;box-shadow:0 1px 4px rgba(20,40,80,.10);display:flex;justify-content:space-between;gap:8px;align-items:center}
-.card.feitoCard{border-left-color:#2e7d32}
-.card.hibernado{background:#e6e9ee;border-left-color:#9aa3ad;opacity:.8}
-.card.duplicado{outline:2px solid #ef6c00}.card.excecao{outline:2px solid #c62828;background:#ffebee}
-.tag{font-weight:700;font-size:16px;color:#0b3d91;display:inline}
-.desc{display:inline;font-size:13.5px;color:#26344d;margin-left:6px}
+.card{background:#fff;padding:9px 11px;border-radius:12px;cursor:pointer;border-left:5px solid #ef6c00;box-shadow:0 1px 4px rgba(20,40,80,.1);display:flex;justify-content:space-between;gap:8px;align-items:center}
+.feitoCard{border-left-color:#2e7d32}.hibernado{background:#e6e9ee;border-left-color:#9aa3ad;opacity:.8}
+.duplicado{outline:2px solid #ef6c00}.excecao{outline:2px solid #c62828;background:#ffebee}
+.tag{font-weight:700;font-size:16px;color:#0b3d91}.desc{font-size:13.5px;color:#26344d;margin-left:6px}
 .small{color:#5a6a82;font-size:12.5px;margin-top:2px}
-.badge{display:inline-block;padding:2px 8px;border-radius:20px;background:#ffe9a8;font-size:11px;font-weight:600;margin-top:5px;margin-right:4px;color:#5d4a00}
-.hib{background:#cfd6de;color:#37424f}.ches{background:#c8e6c9;color:#1b5e20}.feito{background:#c8e6c9;color:#1b5e20}
-.dup{background:#ffe0b2;color:#7a3c00}.exc{background:#ffcdd2;color:#7f1010}.novo{background:#e1bee7;color:#4a145e}
-.comfoto{background:#dcedc8;color:#33691e}.semfoto{background:#eceff1;color:#546e7a}
-.comficha{background:#ffe0b2;color:#7a3c00}
-.notaOk{background:#e1bee7;color:#4a145e}.semNota{background:#c62828;color:#fff}
-#detalhe,#telaFicha{position:fixed;inset:0;background:#fff;overflow:auto;padding:16px 16px 40px;display:none;z-index:9}
-#telaFicha{z-index:10}
-#detalhe .caixa,#telaFicha .caixa{max-width:800px;margin:auto}
+.badge{display:inline-block;padding:2px 8px;border-radius:20px;background:#ffe9a8;font-size:11px;font-weight:600;margin:5px 4px 0 0;color:#5d4a00}
+.hib{background:#cfd6de;color:#37424f}.ches,.feito,.comfoto{background:#c8e6c9;color:#1b5e20}
+.dup,.comficha{background:#ffe0b2;color:#7a3c00}.exc{background:#ffcdd2;color:#7f1010}
+.novo,.notaOk{background:#e1bee7;color:#4a145e}.semfoto{background:#eceff1;color:#546e7a}.semNota{background:#c62828;color:#fff}
+#detalhe,#telaFicha,#telaNovo{position:fixed;inset:0;background:#fff;overflow:auto;padding:16px 16px 40px;display:none;z-index:9}
+#telaFicha{z-index:10}#telaNovo{z-index:11}.caixa{max-width:800px;margin:auto}
 img{width:100%;border-radius:12px;margin:10px 0}.linha{border-bottom:1px solid #e3e9f2;padding:9px 0;font-size:14px;word-break:break-word}
-.linha button.mini{margin-right:6px;margin-top:6px}
+.linha .mini{margin:6px 6px 0 0}
 .dadosBloco{border:1px solid #d7e0ec;border-radius:12px;padding:10px 12px;margin:8px 0;background:#f7fafd}
-.dadosTitulo{font-weight:700;color:#0b3d91;margin-bottom:6px;font-size:14.5px}
 .dadosLinha{display:flex;justify-content:space-between;gap:14px;padding:4px 0;border-bottom:1px dashed #e3e9f2;font-size:13.5px}
-.dadosLinha:last-child{border-bottom:0}
-.dadosLinha span{color:#5a6a82;min-width:38%}
-.dadosLinha strong{text-align:right;word-break:break-word}
-label{font-size:13.5px;font-weight:600;color:#33415c}
+.dadosLinha span{color:#5a6a82;flex:1;min-width:0}.dadosLinha strong{text-align:right;word-break:break-word;max-width:58%}
+details.abaDados{border:1px solid #d7e0ec;border-radius:12px;margin:8px 0;overflow:hidden}
+details.abaDados summary{padding:12px;font-weight:700;color:#0b3d91;cursor:pointer;list-style:none;background:#f7fafd}
+.conteudoAba{padding:0 10px 10px}label{font-size:13.5px;font-weight:600;color:#33415c}
 #painelFechamento{display:none;background:#fff3e0;border:2px solid #ef6c00;border-radius:12px;padding:12px;margin:8px 0}
-#navInferior{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #d7e0ec;display:grid;grid-template-columns:repeat(4,1fr);z-index:8;padding-bottom:env(safe-area-inset-bottom);box-shadow:0 -2px 10px rgba(20,40,80,.10)}
-#navInferior button{background:none;color:#5a6a82;border-radius:0;margin:0;padding:8px 2px 7px;font-size:11.5px;font-weight:600}
-#navInferior button .ico{display:block;font-size:19px;line-height:1.15}
-#navInferior button.ativa{color:#0b3d91;box-shadow:inset 0 3px 0 #0b3d91}
-.menuItem{display:flex;align-items:center;gap:12px;background:#fff;border-radius:13px;padding:13px;margin:8px 0;cursor:pointer;box-shadow:0 1px 4px rgba(20,40,80,.10);text-align:left;width:100%;color:#16233a;font-weight:400}
-.menuItem .micone{width:42px;height:42px;min-width:42px;border-radius:50%;background:#e3edfb;display:flex;align-items:center;justify-content:center;font-size:20px}
-.menuItem b{font-size:15.5px;display:block}
-.menuItem span{font-size:12.5px;color:#5a6a82;display:block;margin-top:1px}
-.menuItem .seta{margin-left:auto;color:#9db2cc;font-size:20px}
-.rodapeAssinatura{text-align:center;color:#8494ab;font-size:12.5px;margin:26px 0 6px}
+#navInferior{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #d7e0ec;display:grid;grid-template-columns:repeat(4,1fr);z-index:8;padding-bottom:env(safe-area-inset-bottom)}
+#navInferior button{background:none;color:#5a6a82;border-radius:0;margin:0;padding:8px 2px 7px;font-size:11.5px}
+#navInferior .ico{display:block;font-size:19px}#navInferior button.ativa{color:#0b3d91;box-shadow:inset 0 3px 0 #0b3d91}
+.menuItem{display:flex;align-items:center;gap:12px;background:#fff;border-radius:13px;padding:13px;margin:8px 0;box-shadow:0 1px 4px rgba(20,40,80,.1);text-align:left;color:#16233a;font-weight:400}
+.micone{width:42px;height:42px;min-width:42px;border-radius:50%;background:#e3edfb;display:flex;align-items:center;justify-content:center;font-size:20px}
+.menuItem b{font-size:15.5px;display:block}.menuItem span{font-size:12.5px;color:#5a6a82;display:block}
+.seta{margin-left:auto;color:#9db2cc;font-size:20px}
 #progressoFundo{position:fixed;inset:0;background:rgba(10,25,50,.55);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
-#progressoCaixa{background:#fff;border-radius:16px;padding:22px 20px;width:100%;max-width:380px;box-shadow:0 8px 30px rgba(0,0,0,.3);text-align:center}
-#progressoTitulo{font-size:17px;font-weight:700;color:#0b3d91;margin-bottom:6px}
-#progressoEtapa{font-size:14px;color:#33415c;min-height:20px;margin-bottom:14px}
+#progressoCaixa{background:#fff;border-radius:16px;padding:22px 20px;width:100%;max-width:380px;text-align:center}
+#progressoTitulo{font-size:17px;font-weight:700;color:#0b3d91}#progressoEtapa{font-size:14px;color:#33415c;min-height:20px;margin:6px 0 14px}
 #progressoTrilho{background:#dbe4f0;border-radius:20px;height:16px;overflow:hidden}
-#progressoBarra{background:linear-gradient(90deg,#0b3d91,#2e7d32);height:100%;width:0%;border-radius:20px;transition:width .25s}
-#progressoBarra.indeterminada{width:40%!important;animation:vaiEVolta 1.1s ease-in-out infinite alternate}
-@keyframes vaiEVolta{from{margin-left:0}to{margin-left:60%}}
-#progressoPct{font-size:22px;font-weight:700;color:#16233a;margin-top:10px}
-#progressoTempo{font-size:13px;color:#5a6a82;margin-top:6px;min-height:18px}
-@media(min-width:700px){
- #lista{grid-template-columns:repeat(auto-fill,minmax(330px,1fr))}
- .filtros{grid-template-columns:repeat(3,1fr)}
-}
+#progressoBarra{background:linear-gradient(90deg,#0b3d91,#2e7d32);height:100%;width:0%;transition:width .25s}
+#progressoBarra.ind{width:40%!important;animation:vv 1.1s ease-in-out infinite alternate}
+@keyframes vv{from{margin-left:0}to{margin-left:60%}}
+#progressoPct{font-size:22px;font-weight:700;margin-top:10px}#progressoTempo{font-size:13px;color:#5a6a82;margin-top:6px}
+@media(min-width:700px){#lista{grid-template-columns:repeat(auto-fill,minmax(330px,1fr))}.filtros{grid-template-columns:repeat(3,1fr)}}
 </style></head><body>
 <header><h1>Preditiva Unipar</h1>
-<div class="assinatura">Desenvolvido por Allan de Souza Scheiner • v30/12b</div>
+<div class="assinatura">Desenvolvido por Allan de Souza Scheiner • v30/12c</div>
 <div id="total">Importe a planilha pra começar</div></header>
 <main>
 <section id="telaLista">
 <div id="painelFechamento">
-<b>Fechamento:</b> escolha o mês, toque nos equipamentos que são <span style="color:#c62828">exceção</span> pra marcar de vermelho.
-Depois lance Normal em todos os restantes pendentes da lista. Por fim, trate as exceções uma a uma.
+<b>Fechamento:</b> escolha o mês, toque nos equipamentos que são <span style="color:#c62828">exceção</span> pra marcar de vermelho. Depois lance Normal nos restantes pendentes e trate as exceções uma a uma.
 <label>Mês do fechamento</label><select id="mesFechamento" onchange="atualizarMesFechamento()"></select>
 <label>Data do lançamento em massa</label><input type="date" id="dataMassa">
-<label>Responsável</label><input id="respMassa" value="Allan de Souza Scheiner">
+<label>Responsável</label><input id="respMassa">
 <button class="verde" onclick="lancarMassa()">✔ Lançar Medido/Normal nos restantes pendentes</button>
 <button class="perigo" onclick="tratarExcecoes()">⛔ Tratar as exceções uma a uma</button>
 <button class="sec" onclick="desfazerLote()">↩️ Desfazer último lote</button>
 <button class="cinza" onclick="alternarFechamento()">Fechar modo fechamento</button>
-<div id="infoFechamento" class="small"></div>
-</div>
+<div id="infoFechamento" class="small"></div></div>
 <input id="busca" placeholder="🔎 Buscar TAG, equipamento ou área" oninput="mostrar()">
-<div class="filtros">
-<select id="fArea" onchange="mostrar()"><option value="">Todas as áreas</option></select>
-<select id="fClass" onchange="mostrar()">
-<option value="">Classificação: todas</option><option>Hibernado</option><option>Chesterton</option><option>Combustão</option><option>Chesterton + Combustão</option><option value="SEM">Sem classificação</option>
-</select>
-<select id="fFoto" onchange="mostrar()">
-<option value="">📷 Foto: todas</option><option value="COM">📷 Com foto</option><option value="SEM">📷 Sem foto</option>
-</select>
-<select id="fFicha" onchange="mostrar()">
-<option value="">📋 Ficha: todas</option><option value="COM">📋 Com ficha</option><option value="SEM">📋 Sem ficha</option>
-</select>
-<select id="fNota" onchange="mostrar()">
-<option value="">📝 Nota: todas</option><option value="COM">📝 Com nota aberta</option><option value="SEM">📝 Sem nota (programar)</option>
-</select>
-<select id="fMesFicha" onchange="mostrar()"><option value="">🗓️ Mês da ficha: todos</option></select>
-</div>
+<div class="filtros" id="filtros"></div>
 <label class="check"><input type="checkbox" id="soPendentes" onchange="if(!this.checked)soExcecoes=false;mostrar()"> Só pendentes do mês</label>
-<div id="lista"></div>
-</section>
+<div id="lista"></div></section>
 <section id="telaMais" style="display:none">
-<h2 style="margin:6px 2px 2px">Mais</h2>
-<label>Planilha gerencial</label>
-<input type="file" id="arquivo" accept=".xlsx,.xls">
-<button class="menuItem" onclick="importar()"><span class="micone">📥</span><span><b>Importar planilha gerencial</b><span>Atualiza a base de equipamentos</span></span><span class="seta">›</span></button>
-<button class="menuItem" onclick="exportarExcel()"><span class="micone">📤</span><span><b>Exportar gerencial atualizada</b><span>Gera a planilha limpa, só com os dados do app</span></span><span class="seta">›</span></button>
-<button class="menuItem" onclick="exportarBackupCompleto()"><span class="micone">📦</span><span><b>Backup completo com fotos</b><span>Salvar em Arquivos e substituir</span></span><span class="seta">›</span></button>
-<button class="menuItem" onclick="exportarBackup()"><span class="micone">💾</span><span><b>Backup leve, sem fotos</b><span>Celular ⇄ Windows, arquivo pequeno</span></span><span class="seta">›</span></button>
-<button class="menuItem" onclick="document.getElementById('arqBackup').click()"><span class="micone">♻️</span><span><b>Importar backup</b><span>Restaurar de um arquivo salvo (.json ou .zip)</span></span><span class="seta">›</span></button>
-<button class="menuItem" onclick="atualizarNuvem()"><span class="micone">☁️</span><span><b>Atualizar da nuvem</b><span>Baixa o backup publicado no Google Drive</span></span><span class="seta">›</span></button>
-<button class="menuItem" onclick="enviarNuvem()"><span class="micone">⬆️</span><span><b>Enviar pra nuvem</b><span>Publica o backup completo no Google Drive</span></span><span class="seta">›</span></button>
-<button class="menuItem" onclick="alternarFechamento()"><span class="micone">🧾</span><span><b>Modo fechamento</b><span>Exceções e lançamento em massa, inclusive retroativo</span></span><span class="seta">›</span></button>
-<button class="menuItem" onclick="abrirNovo()"><span class="micone">➕</span><span><b>Novo equipamento</b><span>Cadastrar em campo</span></span><span class="seta">›</span></button>
-<button class="menuItem" onclick="otimizarFotos()"><span class="micone">🗜️</span><span><b>Otimizar fotos</b><span>Deixar as fotos mais leves</span></span><span class="seta">›</span></button>
-<div id="areaCompartilhar"></div>
+<h2 style="margin:6px 2px">Mais</h2>
+<label>Planilha gerencial</label><input type="file" id="arquivo" accept=".xlsx,.xls">
+<div id="menuMais"></div><div id="areaCompartilhar"></div>
 <input type="file" id="arqBackup" accept=".json,.zip" style="display:none" onchange="importarBackup(this)">
-<div class="rodapeAssinatura">Desenvolvido por Allan de Souza Scheiner</div>
-</section>
-</main>
-<nav id="navInferior">
-<button id="navProg" class="ativa" onclick="trocarAba('prog')"><span class="ico">📋</span>Programação</button>
-<button id="navGeral" onclick="trocarAba('geral')"><span class="ico">🗂️</span>Gerencial</button>
-<button id="navPend" onclick="trocarAba('pend')"><span class="ico">⚠️</span>Pendências</button>
-<button id="navMais" onclick="trocarAba('mais')"><span class="ico">•••</span>Mais</button>
-</nav>
-<div id="detalhe"></div>
-<div id="telaFicha"></div>
-<div id="telaNovo" style="position:fixed;inset:0;background:#fff;overflow:auto;padding:16px 16px 40px;display:none;z-index:11"></div>
+<div class="small" style="text-align:center;margin:26px 0">Desenvolvido por Allan de Souza Scheiner</div>
+</section></main>
+<nav id="navInferior"></nav>
+<div id="detalhe"></div><div id="telaFicha"></div><div id="telaNovo"></div>
 <div id="progressoFundo"><div id="progressoCaixa">
-<div id="progressoTitulo">☁️ Nuvem</div>
-<div id="progressoEtapa">Preparando...</div>
+<div id="progressoTitulo"></div><div id="progressoEtapa"></div>
 <div id="progressoTrilho"><div id="progressoBarra"></div></div>
-<div id="progressoPct"></div>
-<div id="progressoTempo"></div>
+<div id="progressoPct"></div><div id="progressoTempo"></div>
 </div></div>
 <script>
+const $=id=>document.getElementById(id);
 let equipamentos=[],abas={},apontamentos={},fichas={},linhasExcluidas=[],atual=null,abaAtual='prog',editandoAp=null;
 let modoFechamento=false,excecoes=new Set(),ultimoLote=null,soExcecoes=false;
 let fichaEquipId=null,fichaIdx=null,fichaFoto=null,fichaFotoFalha=null;
-let fotosIds=new Set(),ultimoArquivo=null,ultimoNome='';
-let inicioProgresso=null,timerProgresso=null;
+let fotosIds=new Set(),ultimoArquivo=null,ultimoNome='',inicioProg=null,timerProg=null;
 let mesFechamentoSel=new Date().toISOString().slice(0,7);
-const RESPONSAVEL_PADRAO='Allan de Souza Scheiner';
-const JUSTIFICATIVAS=['Sem nível para operar','Equipamento desligado','Fora de operação','Manutenção — Nota SAP','Acesso indisponível','Condição insegura','Carregamento de carreta','Baixa eficiência'];
-const CATEGORIAS=['Medição','Operação — rodízio','Operação — equipamento desligado','Manutenção — Nota SAP','Preditiva — não coletado','Extra'];
-const AREAS_CORRIGIDAS={'BERTRAMS':'BERTRANS','ULTILIDADES':'UTILIDADES','HIPO':'HIPOCLORITO'};
-const NOMES_MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const RESP='Allan de Souza Scheiner';
+const JUST=['Sem nível para operar','Equipamento desligado','Fora de operação','Manutenção — Nota SAP','Acesso indisponível','Condição insegura','Carregamento de carreta','Baixa eficiência'];
+const CATS=['Medição','Operação — rodízio','Operação — equipamento desligado','Manutenção — Nota SAP','Preditiva — não coletado','Extra'];
+const AREAS={'BERTRAMS':'BERTRANS','ULTILIDADES':'UTILIDADES','HIPO':'HIPOCLORITO'};
+const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const CLASSES=['Chesterton','Combustão','Chesterton + Combustão','Hibernado'];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const chave=x=>x.id;
-const corrigirArea=a=>AREAS_CORRIGIDAS[String(a||'').trim().toUpperCase()]||a;
-function mostrarProgresso(titulo,etapa,pct){
- let fundo=document.getElementById('progressoFundo');
- if(fundo.style.display!='flex'||!inicioProgresso){
-  inicioProgresso=Date.now();
-  clearInterval(timerProgresso);
-  timerProgresso=setInterval(()=>{
-   let seg=Math.floor((Date.now()-inicioProgresso)/1000);
-   let min=Math.floor(seg/60),resto=String(seg%60).padStart(2,'0');
-   document.getElementById('progressoTempo').textContent=
-    '⏱️ '+min+':'+resto+' • pode levar alguns minutos, não feche a tela';
-  },1000);
- }
- fundo.style.display='flex';
- document.getElementById('progressoTitulo').textContent=titulo;
- document.getElementById('progressoEtapa').textContent=etapa;
- let barra=document.getElementById('progressoBarra');
- if(pct===null||pct===undefined){
-  barra.classList.add('indeterminada');
-  document.getElementById('progressoPct').textContent='';
- }else{
-  barra.classList.remove('indeterminada');
-  pct=Math.max(0,Math.min(100,Math.round(pct)));
-  barra.style.width=pct+'%';
-  document.getElementById('progressoPct').textContent=pct+'%';
- }
-}
-function fecharProgresso(){
- document.getElementById('progressoFundo').style.display='none';
- clearInterval(timerProgresso);timerProgresso=null;inicioProgresso=null;
- document.getElementById('progressoTempo').textContent='';
-}
+const corrigirArea=a=>AREAS[String(a||'').trim().toUpperCase()]||a;
 const respirar=()=>new Promise(r=>setTimeout(r,30));
+const hojeISO=()=>new Date().toISOString().slice(0,10);
+function progresso(t,e,p){
+ if($('progressoFundo').style.display!='flex'||!inicioProg){inicioProg=Date.now();clearInterval(timerProg);
+  timerProg=setInterval(()=>{let s=Math.floor((Date.now()-inicioProg)/1000);
+   $('progressoTempo').textContent='⏱️ '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+' • não feche a tela'},1000)}
+ $('progressoFundo').style.display='flex';$('progressoTitulo').textContent=t;$('progressoEtapa').textContent=e;
+ let b=$('progressoBarra');
+ if(p==null){b.classList.add('ind');$('progressoPct').textContent=''}
+ else{b.classList.remove('ind');p=Math.max(0,Math.min(100,Math.round(p)));b.style.width=p+'%';$('progressoPct').textContent=p+'%'}
+}
+function fecharProg(){$('progressoFundo').style.display='none';clearInterval(timerProg);inicioProg=null;$('progressoTempo').textContent=''}
 function db(){return new Promise((res,rej)=>{let r=indexedDB.open('preditiva',1);
-r.onupgradeneeded=()=>r.result.createObjectStore('kv');
-r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+ r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 async function salvar(k,v){let d=await db();d.transaction('kv','readwrite').objectStore('kv').put(v,k)}
 async function apagarChave(k){let d=await db();d.transaction('kv','readwrite').objectStore('kv').delete(k)}
 async function ler(k){let d=await db();return new Promise(res=>{let q=d.transaction('kv').objectStore('kv').get(k);
-q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})}
+ q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})}
 async function lerChaves(){let d=await db();return new Promise(res=>{let q=d.transaction('kv').objectStore('kv').getAllKeys();
-q.onsuccess=()=>res(q.result||[]);q.onerror=()=>res([])})}
-async function atualizarFotosIds(){
- let chaves=await lerChaves();
- fotosIds=new Set(chaves.filter(k=>String(k).startsWith('foto_')).map(k=>String(k).slice(5)));
-}
+ q.onsuccess=()=>res(q.result||[]);q.onerror=()=>res([])})}
+async function atualizarFotosIds(){fotosIds=new Set((await lerChaves()).filter(k=>String(k).startsWith('foto_')).map(k=>String(k).slice(5)))}
+async function persistir(){await salvar('equipamentos',equipamentos);await salvar('apontamentos',apontamentos);
+ await salvar('fichas',fichas);await salvar('linhasExcluidas',linhasExcluidas)}
 function preparar(){
  equipamentos.forEach((x,i)=>{x.id=x.id||('eq'+i);x.linhaPlanilha=x.linhaPlanilha||(i+2);
-  x.area=corrigirArea(x.area);if(!x.rodizio)x.rodizio='PI';x.class=x.class||''});
- equipamentos.forEach(x=>{let antiga=x.tag+'|'+x.area;
-  if(apontamentos[antiga]&&!apontamentos[x.id]){apontamentos[x.id]=apontamentos[antiga];delete apontamentos[antiga]}});
+  x.area=corrigirArea(x.area);x.rodizio=x.rodizio||'PI';x.class=x.class||''});
+ equipamentos.forEach(x=>{let a=x.tag+'|'+x.area;
+  if(apontamentos[a]&&!apontamentos[x.id]){apontamentos[x.id]=apontamentos[a];delete apontamentos[a]}});
 }
-function tagsDuplicadas(){let cont={};equipamentos.forEach(x=>cont[x.tag]=(cont[x.tag]||0)+1);
- return new Set(Object.keys(cont).filter(t=>cont[t]>1))}
-function noMes(x,mesRef){
- if(x.class=='Hibernado')return false;
- let r=String(x.rodizio||'PI').toUpperCase();
- let mes=mesRef||(new Date().getMonth()+1);
- if(r=='PI')return true;if(r=='P')return mes%2==0;if(r=='I')return mes%2==1;return true}
-function ehExtra(x,data,situacao){
- if(situacao!='Medido'||!data)return false;
- return !noMes(x,+String(data).slice(5,7));
-}
-function feitoNoMesRef(x,mes){
- return (apontamentos[chave(x)]||[]).some(ap=>String(ap.data).startsWith(mes));
-}
-function feitoNoMes(x){let a=new Date(),p=a.getFullYear()+'-'+String(a.getMonth()+1).padStart(2,'0');
- return feitoNoMesRef(x,p)}
-function feitoRef(x){
- if(modoFechamento||soExcecoes)return feitoNoMesRef(x,mesFechamentoSel);
- return feitoNoMes(x);
-}
-function extraNoMes(x){let a=new Date(),p=a.getFullYear()+'-'+String(a.getMonth()+1).padStart(2,'0');
- return (apontamentos[chave(x)]||[]).some(ap=>String(ap.data).startsWith(p)&&ap.categoria=='Extra')}
-function fichasDe(x){return fichas[x.id]||[]}
-function notaDe(x){let com=fichasDe(x).filter(f=>String(f.notaSAP||'').trim());
- return com.length?String(com[com.length-1].notaSAP).trim():''}
-function semNota(x){return fichasDe(x).length>0&&!notaDe(x)}
-function sincronizarNotas(){
- let alteradas=0;
- equipamentos.forEach(x=>{
-  let nota=notaDe(x);
-  if(!nota)return;
-  fichasDe(x).forEach(f=>{
-   if(!String(f.notaSAP||'').trim()){f.notaSAP=nota;alteradas++}
-  });
- });
- return alteradas;
-}
-function sincronizarFichas(){
- let criados=0;
- Object.keys(fichas).forEach(id=>{
-  let x=equipamentos.find(e=>e.id==id);
-  if(!x)return;
+function dupsTags(){let c={};equipamentos.forEach(x=>c[x.tag]=(c[x.tag]||0)+1);
+ return new Set(Object.keys(c).filter(t=>c[t]>1))}
+function noMes(x,m){if(x.class=='Hibernado')return false;let r=String(x.rodizio||'PI').toUpperCase();
+ m=m||(new Date().getMonth()+1);return r=='PI'?true:r=='P'?m%2==0:r=='I'?m%2==1:true}
+function ehExtra(x,data,sit){return sit=='Medido'&&data&&!noMes(x,+String(data).slice(5,7))}
+function feitoRefMes(x,mes){return (apontamentos[x.id]||[]).some(ap=>String(ap.data).startsWith(mes))}
+function feitoNoMes(x){return feitoRefMes(x,hojeISO().slice(0,7))}
+function feitoRef(x){return (modoFechamento||soExcecoes)?feitoRefMes(x,mesFechamentoSel):feitoNoMes(x)}
+function extraNoMes(x){return (apontamentos[x.id]||[]).some(ap=>String(ap.data).startsWith(hojeISO().slice(0,7))&&ap.categoria=='Extra')}
+const fichasDe=x=>fichas[x.id]||[];
+function notaDe(x){let c=fichasDe(x).filter(f=>String(f.notaSAP||'').trim());
+ return c.length?String(c[c.length-1].notaSAP).trim():''}
+const semNota=x=>fichasDe(x).length>0&&!notaDe(x);
+function novoAp(x,data,sit,just,cat,resp,obs){
+ if(ehExtra(x,data,sit))cat='Extra';
+ return{data,situacao:sit,justificativa:just||'',categoria:cat||'Medição',responsavel:resp||RESP,obs:obs||'',tag:x.tag,area:x.area,desc:x.desc}}
+function sincronizar(){
+ let mudou=0;
+ equipamentos.forEach(x=>{let n=notaDe(x);if(!n)return;
+  fichasDe(x).forEach(f=>{if(!String(f.notaSAP||'').trim()){f.notaSAP=n;mudou++}})});
+ Object.keys(fichas).forEach(id=>{let x=equipamentos.find(e=>e.id==id);if(!x)return;
   apontamentos[id]=apontamentos[id]||[];
-  (fichas[id]||[]).forEach(f=>{
-   if(!f.data)return;
-   let mes=f.data.slice(0,7);
-   if(apontamentos[id].some(ap=>String(ap.data).startsWith(mes)))return;
-   let situacao=f.situacao=='Não medido'?'Não medido':'Medido';
-   let ap=novoAp(x,f.data,situacao,
-    situacao=='Não medido'?(f.justificativa||''):'',
-    situacao=='Não medido'?(f.categoria||'Preditiva — não coletado'):'Medição',
-    f.responsavel||RESPONSAVEL_PADRAO,
+  (fichas[id]||[]).forEach(f=>{if(!f.data)return;
+   if(apontamentos[id].some(ap=>String(ap.data).startsWith(f.data.slice(0,7))))return;
+   let sit=f.situacao=='Não medido'?'Não medido':'Medido';
+   let ap=novoAp(x,f.data,sit,sit=='Não medido'?(f.justificativa||''):'',
+    sit=='Não medido'?(f.categoria||'Preditiva — não coletado'):'Medição',f.responsavel||RESP,
     'Gerado automaticamente pela ficha de manutenção'+(f.falha?': '+f.falha:''));
-   ap.origem='ficha';
-   apontamentos[id].push(ap);
-   criados++;
-  });
- });
- return criados;
+   ap.origem='ficha';apontamentos[id].push(ap);mudou++})});
+ return mudou;
 }
+function montarInterface(){
+ $('respMassa').value=RESP;
+ let F=[['fArea','Todas as áreas'],['fClass','Classificação: todas'],['fFoto','📷 Foto: todas'],
+  ['fFicha','📋 Ficha: todas'],['fNota','📝 Nota: todas'],['fMesFicha','🗓️ Mês da ficha: todos']];
+ $('filtros').innerHTML=F.map(f=>`<select id="${f[0]}" onchange="mostrar()"><option value="">${f[1]}</option></select>`).join('');
+ $('fClass').innerHTML+='<option>Hibernado</option><option>Chesterton</option><option>Combustão</option><option>Chesterton + Combustão</option><option value="SEM">Sem classificação</option>';
+ $('fFoto').innerHTML+='<option value="COM">📷 Com foto</option><option value="SEM">📷 Sem foto</option>';
+ $('fFicha').innerHTML+='<option value="COM">📋 Com ficha</option><option value="SEM">📋 Sem ficha</option>';
+ $('fNota').innerHTML+='<option value="COM">📝 Com nota aberta</option><option value="SEM">📝 Sem nota (programar)</option>';
+ let M=[['📥','Importar planilha gerencial','Atualiza a base de equipamentos','importar()'],
+  ['📤','Exportar gerencial atualizada','Planilha limpa, só com os dados do app','exportarExcel()'],
+  ['📦','Backup completo com fotos','Salvar em Arquivos e substituir','exportarBackupCompleto()'],
+  ['💾','Backup leve, sem fotos','Celular ⇄ Windows, arquivo pequeno','exportarBackup()'],
+  ['♻️','Importar backup','Restaurar de um arquivo salvo (.json ou .zip)',"$('arqBackup').click()"],
+  ['☁️','Atualizar da nuvem','Baixa o backup publicado no Google Drive','atualizarNuvem()'],
+  ['⬆️','Enviar pra nuvem','Publica o backup completo no Google Drive','enviarNuvem()'],
+  ['🧾','Modo fechamento','Exceções e lançamento em massa, inclusive retroativo','alternarFechamento()'],
+  ['➕','Novo equipamento','Cadastrar em campo','abrirNovo()'],
+  ['🗜️','Otimizar fotos','Deixar as fotos mais leves','otimizarFotos()']];
+ $('menuMais').innerHTML=M.map(m=>`<button class="menuItem" onclick="${m[3]}"><span class="micone">${m[0]}</span><span><b>${m[1]}</b><span>${m[2]}</span></span><span class="seta">›</span></button>`).join('');
+ let N=[['prog','📋','Programação'],['geral','🗂️','Gerencial'],['pend','⚠️','Pendências'],['mais','•••','Mais']];
+ $('navInferior').innerHTML=N.map(n=>`<button id="nav_${n[0]}" onclick="trocarAba('${n[0]}')"><span class="ico">${n[1]}</span>${n[2]}</button>`).join('');
+ $('nav_prog').classList.add('ativa');
+}
+function montarAreas(){$('fArea').innerHTML='<option value="">Todas as áreas</option>'+
+ [...new Set(equipamentos.map(x=>x.area))].sort().map(a=>`<option>${esc(a)}</option>`).join('')}
 function montarMesesFicha(){
- let sel=document.getElementById('fMesFicha'),atualSel=sel.value;
+ let sel=$('fMesFicha'),v=sel.value;
  let meses=[...new Set(Object.values(fichas).flat().map(f=>String(f.data||'').slice(0,7)).filter(m=>m.length==7))].sort().reverse();
  sel.innerHTML='<option value="">🗓️ Mês da ficha: todos</option>'+
-  meses.map(m=>`<option value="${m}">🗓️ ${NOMES_MESES[+m.slice(5)-1]}/${m.slice(0,4)}</option>`).join('');
- sel.value=meses.includes(atualSel)?atualSel:'';
+  meses.map(m=>`<option value="${m}">🗓️ ${MESES[+m.slice(5)-1]}/${m.slice(0,4)}</option>`).join('');
+ sel.value=meses.includes(v)?v:'';
 }
 function montarMesesFechamento(){
- let sel=document.getElementById('mesFechamento');
- let hoje=new Date(),opcoes=[];
- for(let i=0;i<12;i++){
-  let d=new Date(hoje.getFullYear(),hoje.getMonth()-i,1);
-  let valor=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
-  opcoes.push(`<option value="${valor}">${NOMES_MESES[d.getMonth()]}/${d.getFullYear()}${i==0?' (mês atual)':''}</option>`);
- }
- sel.innerHTML=opcoes.join('');
- sel.value=mesFechamentoSel;
+ let hoje=new Date(),o=[];
+ for(let i=0;i<12;i++){let d=new Date(hoje.getFullYear(),hoje.getMonth()-i,1);
+  let v=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+  o.push(`<option value="${v}">${MESES[d.getMonth()]}/${d.getFullYear()}${i==0?' (mês atual)':''}</option>`)}
+ $('mesFechamento').innerHTML=o.join('');$('mesFechamento').value=mesFechamentoSel;
 }
 function atualizarMesFechamento(){
- mesFechamentoSel=document.getElementById('mesFechamento').value;
- excecoes.clear();
+ mesFechamentoSel=$('mesFechamento').value;excecoes.clear();
  let ano=+mesFechamentoSel.slice(0,4),mes=+mesFechamentoSel.slice(5,7);
- let ultimoDia=new Date(ano,mes,0).getDate();
- let hoje=new Date().toISOString().slice(0,10);
- let dataPadrao=mesFechamentoSel+'-'+String(ultimoDia).padStart(2,'0');
- document.getElementById('dataMassa').value=dataPadrao>hoje?hoje:dataPadrao;
- mostrar();
+ let padrao=mesFechamentoSel+'-'+String(new Date(ano,mes,0).getDate()).padStart(2,'0');
+ $('dataMassa').value=padrao>hojeISO()?hojeISO():padrao;mostrar();
 }
 async function importar(){
- let f=document.getElementById('arquivo').files[0];
- if(!f)return alert('Selecione a planilha primeiro');
+ let f=$('arquivo').files[0];if(!f)return alert('Selecione a planilha primeiro');
  try{
-  mostrarProgresso('📥 Importar planilha','Lendo o arquivo...',10);await respirar();
+  progresso('📥 Importar planilha','Lendo o arquivo...',10);await respirar();
   let buf=await f.arrayBuffer();
-  mostrarProgresso('📥 Importar planilha','Abrindo a planilha...',30);await respirar();
+  progresso('📥 Importar planilha','Abrindo a planilha...',30);await respirar();
   let wb=XLSX.read(buf);abas={};
-  for(let i=0;i<wb.SheetNames.length;i++){
-   let n=wb.SheetNames[i];
-   mostrarProgresso('📥 Importar planilha','Lendo aba '+n+' ('+(i+1)+' de '+wb.SheetNames.length+')',30+(i+1)/wb.SheetNames.length*40);
-   await respirar();
-   abas[n]=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''});
-  }
-  mostrarProgresso('📥 Importar planilha','Montando a base de equipamentos...',75);await respirar();
-  let linhas=abas['EQUIPAMENTOS']||[];
-  equipamentos=linhas.map((r,i)=>({r,i})).slice(1).filter(o=>o.r[2])
-   .map(o=>({id:'eq'+o.i,linhaPlanilha:o.i+1,area:corrigirArea(o.r[0]),desc:o.r[1],tag:String(o.r[2]).trim(),rodizio:o.r[3]||'PI',class:o.r[4]||''}));
+  for(let i=0;i<wb.SheetNames.length;i++){let n=wb.SheetNames[i];
+   progresso('📥 Importar planilha','Lendo aba '+n,30+(i+1)/wb.SheetNames.length*40);await respirar();
+   abas[n]=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''})}
+  progresso('📥 Importar planilha','Montando a base...',75);await respirar();
+  equipamentos=(abas['EQUIPAMENTOS']||[]).map((r,i)=>({r,i})).slice(1).filter(o=>o.r[2])
+   .map(o=>({id:'eq'+o.i,linhaPlanilha:o.i+1,area:corrigirArea(o.r[0]),desc:o.r[1],
+    tag:String(o.r[2]).trim(),rodizio:o.r[3]||'PI',class:o.r[4]||''}));
   linhasExcluidas=[];
-  mostrarProgresso('📥 Importar planilha','Salvando no aparelho...',90);
-  await salvar('equipamentos',equipamentos);await salvar('abas',abas);await salvar('modeloXlsx',buf);await salvar('linhasExcluidas',linhasExcluidas);
-  montarAreas();trocarAba('prog');
-  fecharProgresso();
-  alert(equipamentos.length+' equipamentos importados, áreas unificadas e modelo guardado');
- }catch(e){fecharProgresso();alert('Erro ao importar: '+e.message)}
+  progresso('📥 Importar planilha','Salvando no aparelho...',90);
+  await salvar('equipamentos',equipamentos);await salvar('abas',abas);
+  await salvar('modeloXlsx',buf);await salvar('linhasExcluidas',linhasExcluidas);
+  montarAreas();trocarAba('prog');fecharProg();
+  alert(equipamentos.length+' equipamentos importados e modelo guardado');
+ }catch(e){fecharProg();alert('Erro ao importar: '+e.message)}
 }
-function montarAreas(){let areas=[...new Set(equipamentos.map(x=>x.area))].sort();
- document.getElementById('fArea').innerHTML='<option value="">Todas as áreas</option>'+areas.map(a=>`<option>${esc(a)}</option>`).join('')}
 function trocarAba(a){
- ['Prog','Geral','Pend','Mais'].forEach(n=>document.getElementById('nav'+n).classList.remove('ativa'));
- document.getElementById('nav'+(a=='prog'?'Prog':a=='geral'?'Geral':a=='pend'?'Pend':'Mais')).classList.add('ativa');
- document.getElementById('telaLista').style.display=a=='mais'?'none':'block';
- document.getElementById('telaMais').style.display=a=='mais'?'block':'none';
- if(a!='mais'){abaAtual=a;mostrar()}
- window.scrollTo(0,0);
+ ['prog','geral','pend','mais'].forEach(n=>$('nav_'+n).classList.toggle('ativa',n==a));
+ $('telaLista').style.display=a=='mais'?'none':'block';
+ $('telaMais').style.display=a=='mais'?'block':'none';
+ if(a!='mais'){abaAtual=a;mostrar()}window.scrollTo(0,0);
 }
 function listaFiltrada(){
- let b=document.getElementById('busca').value.toLowerCase(),a=document.getElementById('fArea').value,
- c=document.getElementById('fClass').value,fFoto=document.getElementById('fFoto').value,
- fFicha=document.getElementById('fFicha').value,fNota=document.getElementById('fNota').value,
- fMes=document.getElementById('fMesFicha').value,
- dups=tagsDuplicadas(),base=equipamentos;
- if(modoFechamento||soExcecoes)base=base.filter(x=>noMes(x,+mesFechamentoSel.slice(5,7)));
+ let b=$('busca').value.toLowerCase(),base=equipamentos,dups=dupsTags();
+ let mesRef=(modoFechamento||soExcecoes)?+mesFechamentoSel.slice(5,7):undefined;
+ if(modoFechamento||soExcecoes)base=base.filter(x=>noMes(x,mesRef));
  else if(abaAtual=='prog')base=base.filter(x=>noMes(x));
  if(abaAtual=='pend'&&!modoFechamento&&!soExcecoes)base=base.filter(x=>dups.has(x.tag));
- if(document.getElementById('soPendentes').checked)
-  base=base.filter(x=>noMes(x,(modoFechamento||soExcecoes)?+mesFechamentoSel.slice(5,7):undefined)&&!feitoRef(x));
- if(fFoto=='COM')base=base.filter(x=>fotosIds.has(x.id));
- if(fFoto=='SEM')base=base.filter(x=>!fotosIds.has(x.id));
- if(fFicha=='COM')base=base.filter(x=>fichasDe(x).length>0);
- if(fFicha=='SEM')base=base.filter(x=>fichasDe(x).length==0);
+ if($('soPendentes').checked)base=base.filter(x=>noMes(x,mesRef)&&!feitoRef(x));
+ let fFoto=$('fFoto').value,fFicha=$('fFicha').value,fNota=$('fNota').value,fMes=$('fMesFicha').value;
+ if(fFoto)base=base.filter(x=>fotosIds.has(x.id)==(fFoto=='COM'));
+ if(fFicha)base=base.filter(x=>(fichasDe(x).length>0)==(fFicha=='COM'));
  if(fNota=='COM')base=base.filter(x=>notaDe(x));
- if(fNota=='SEM')base=base.filter(x=>semNota(x));
+ if(fNota=='SEM')base=base.filter(semNota);
  if(fMes)base=base.filter(x=>fichasDe(x).some(f=>String(f.data||'').startsWith(fMes)));
  if(soExcecoes)base=base.filter(x=>excecoes.has(x.id)&&!feitoRef(x));
+ let a=$('fArea').value,c=$('fClass').value;
  return base.filter(x=>(x.tag+' '+x.desc+' '+x.area).toLowerCase().includes(b)&&(!a||x.area==a)&&(!c||(c=='SEM'?!x.class:x.class==c)));
 }
 function mostrar(){
  montarMesesFicha();
- let lista=listaFiltrada(),dups=tagsDuplicadas();
- let hib=equipamentos.filter(x=>x.class=='Hibernado').length;
+ let lista=listaFiltrada(),dups=dupsTags();
  let ativos=equipamentos.filter(x=>x.class!='Hibernado');
- let comFoto=ativos.filter(x=>fotosIds.has(x.id)).length;
- let totalFichas=Object.values(fichas).flat().length;
- let totalSemNota=equipamentos.filter(semNota).length;
  let prog=equipamentos.filter(x=>noMes(x));
- let progTags=new Set(prog.map(x=>x.tag));
- let feitosTags=new Set(prog.filter(feitoNoMes).map(x=>x.tag));
- let totalProg=progTags.size,feitos=feitosTags.size;
+ let totalProg=new Set(prog.map(x=>x.tag)).size;
+ let feitos=new Set(prog.filter(feitoNoMes).map(x=>x.tag)).size;
  let extras=new Set(equipamentos.filter(extraNoMes).map(x=>x.tag)).size;
- document.getElementById('total').textContent=
-  '✔ '+feitos+'/'+totalProg+' feitos • '+(totalProg-feitos)+' pendentes'+(extras?' • ➕ '+extras+' extra':'')+' • 📷 '+comFoto+'/'+ativos.length+
-  ' fotos • 📋 '+totalFichas+' ficha'+(totalFichas==1?'':'s')+' • 📝 '+totalSemNota+' sem nota • 🌙 '+hib+' hibernados • Base '+equipamentos.length;
+ $('total').textContent='✔ '+feitos+'/'+totalProg+' feitos • '+(totalProg-feitos)+' pendentes'+
+  (extras?' • ➕ '+extras+' extra':'')+' • 📷 '+ativos.filter(x=>fotosIds.has(x.id)).length+'/'+ativos.length+
+  ' fotos • 📋 '+Object.values(fichas).flat().length+' fichas • 📝 '+equipamentos.filter(semNota).length+
+  ' sem nota • 🌙 '+(equipamentos.length-ativos.length)+' hibernados • Base '+equipamentos.length;
  if(modoFechamento||soExcecoes){
-  let progMes=equipamentos.filter(x=>noMes(x,+mesFechamentoSel.slice(5,7)));
-  let feitosMes=new Set(progMes.filter(x=>feitoNoMesRef(x,mesFechamentoSel)).map(x=>x.tag)).size;
-  document.getElementById('infoFechamento').textContent=
-   'Fechamento de '+NOMES_MESES[+mesFechamentoSel.slice(5,7)-1]+'/'+mesFechamentoSel.slice(0,4)+
-   ': '+feitosMes+'/'+new Set(progMes.map(x=>x.tag)).size+' apontados • '+excecoes.size+' exceção(ões) marcada(s)';
- }else{
-  document.getElementById('infoFechamento').textContent=excecoes.size+' exceção(ões) marcada(s)';
- }
- document.getElementById('lista').innerHTML=lista.slice(0,300).map(x=>{
-  let i=equipamentos.indexOf(x),cls=x.class=='Hibernado'?'hib':x.class.includes('Chesterton')?'ches':'';
-  let n=(apontamentos[chave(x)]||[]).length,dup=dups.has(x.tag),exc=excecoes.has(x.id);
-  let nf=fichasDe(x).length,nota=notaDe(x),feito=feitoRef(x);
-  return `<div class="card ${feito?'feitoCard':''} ${x.class=='Hibernado'?'hibernado':''} ${dup?'duplicado':''} ${exc?'excecao':''}" onclick="clicarCard(${i})">
+  let pm=equipamentos.filter(x=>noMes(x,+mesFechamentoSel.slice(5,7)));
+  $('infoFechamento').textContent='Fechamento de '+MESES[+mesFechamentoSel.slice(5,7)-1]+'/'+mesFechamentoSel.slice(0,4)+
+   ': '+new Set(pm.filter(x=>feitoRefMes(x,mesFechamentoSel)).map(x=>x.tag)).size+'/'+
+   new Set(pm.map(x=>x.tag)).size+' apontados • '+excecoes.size+' exceção(ões) marcada(s)';
+ }else $('infoFechamento').textContent=excecoes.size+' exceção(ões) marcada(s)';
+ $('lista').innerHTML=lista.slice(0,300).map(x=>{
+  let i=equipamentos.indexOf(x),n=(apontamentos[x.id]||[]).length,nf=fichasDe(x).length;
+  let nota=notaDe(x),feito=feitoRef(x),exc=excecoes.has(x.id);
+  return `<div class="card ${feito?'feitoCard':''} ${x.class=='Hibernado'?'hibernado':''} ${dups.has(x.tag)?'duplicado':''} ${exc?'excecao':''}" onclick="clicarCard(${i})">
   <div><span class="tag">${esc(x.tag)}</span><span class="desc">${esc(x.desc)}</span>
   <div class="small">📍 ${esc(x.area)} • Rodízio: ${esc(x.rodizio)}</div>
-  ${x.class?`<span class="badge ${cls}">${x.class=='Hibernado'?'🌙 ':''}${esc(x.class)}</span>`:''}
+  ${x.class?`<span class="badge ${x.class=='Hibernado'?'hib':x.class.includes('Chesterton')?'ches':''}">${x.class=='Hibernado'?'🌙 ':''}${esc(x.class)}</span>`:''}
   ${x.novo?'<span class="badge novo">➕ novo</span>':''}
   ${fotosIds.has(x.id)?'<span class="badge comfoto">📷 com foto</span>':'<span class="badge semfoto">📷 sem foto</span>'}
   ${nf?`<span class="badge comficha">📋 ${nf} ficha${nf>1?'s':''}</span>`:''}
   ${nota?`<span class="badge notaOk">📝 Nota ${esc(nota)}</span>`:(semNota(x)?'<span class="badge semNota">⚠️ Sem nota</span>':'')}
-  ${dup?'<span class="badge dup">⚠ TAG duplicada</span>':''}
+  ${dups.has(x.tag)?'<span class="badge dup">⚠ TAG duplicada</span>':''}
   ${exc?'<span class="badge exc">⛔ exceção</span>':''}
   ${extraNoMes(x)&&!modoFechamento&&!soExcecoes?'<span class="badge novo">➕ extra</span>':''}
   ${feito?'<span class="badge feito">✔ feito</span>':(n&&!modoFechamento&&!soExcecoes?`<span class="badge feito">✔ ${n} apont.</span>`:'')}
   </div>
   ${!feito&&x.class!='Hibernado'&&!modoFechamento&&!soExcecoes?`<button class="mini verde" onclick="event.stopPropagation();okDireto(${i})">✔ OK</button>`:''}
-  </div>`}).join('')+(lista.length>300?'<p>Mostrando 300. Use a busca ou filtro.</p>':'')
-  +(!lista.length?'<p>Nenhum equipamento com esses filtros.</p>':'')
-  +(abaAtual=='pend'&&!lista.length&&!soExcecoes?'<p>🎉 Nenhuma duplicidade pendente.</p>':'')
-  +(soExcecoes&&!lista.length?'<p>🎉 Exceções tratadas. Desmarque "Só pendentes do mês" pra voltar à lista completa.</p>':'');
+  </div>`}).join('')+
+  (lista.length>300?'<p>Mostrando 300. Use a busca ou filtro.</p>':'')+
+  (!lista.length?'<p>Nenhum equipamento com esses filtros.</p>':'')+
+  (soExcecoes&&!lista.length?'<p>🎉 Exceções tratadas. Desmarque "Só pendentes do mês".</p>':'');
 }
 function clicarCard(i){
  if(modoFechamento){let id=equipamentos[i].id;
@@ -411,101 +300,98 @@ function clicarCard(i){
 }
 function alternarFechamento(){
  modoFechamento=!modoFechamento;soExcecoes=false;
- if(modoFechamento){
-  mesFechamentoSel=new Date().toISOString().slice(0,7);
-  trocarAba('prog');
-  montarMesesFechamento();
-  document.getElementById('dataMassa').value=new Date().toISOString().slice(0,10);
- }
- document.getElementById('painelFechamento').style.display=modoFechamento?'block':'none';
- if(!modoFechamento){excecoes.clear();mesFechamentoSel=new Date().toISOString().slice(0,7)}
+ if(modoFechamento){mesFechamentoSel=hojeISO().slice(0,7);trocarAba('prog');
+  montarMesesFechamento();$('dataMassa').value=hojeISO()}
+ $('painelFechamento').style.display=modoFechamento?'block':'none';
+ if(!modoFechamento){excecoes.clear();mesFechamentoSel=hojeISO().slice(0,7)}
  mostrar();
 }
 function tratarExcecoes(){
  if(!excecoes.size)return alert('Nenhuma exceção marcada');
  modoFechamento=false;soExcecoes=true;
- document.getElementById('painelFechamento').style.display='none';
- document.getElementById('soPendentes').checked=true;
- mostrar();
- alert('Agora clique numa exceção pra apontar como Não medido, com data de '+NOMES_MESES[+mesFechamentoSel.slice(5,7)-1]+'/'+mesFechamentoSel.slice(0,4)+'. Cada uma tratada some da lista.');
-}
-async function persistir(){
- await salvar('equipamentos',equipamentos);await salvar('apontamentos',apontamentos);
- await salvar('fichas',fichas);await salvar('linhasExcluidas',linhasExcluidas);
-}
-function novoAp(x,data,situacao,justificativa,categoria,responsavel,obs){
- if(ehExtra(x,data,situacao))categoria='Extra';
- return {data,situacao,justificativa:justificativa||'',categoria:categoria||'Medição',
- responsavel:responsavel||RESPONSAVEL_PADRAO,obs:obs||'',tag:x.tag,area:x.area,desc:x.desc};
+ $('painelFechamento').style.display='none';$('soPendentes').checked=true;mostrar();
+ alert('Clique numa exceção pra apontar como Não medido, com data de '+
+  MESES[+mesFechamentoSel.slice(5,7)-1]+'/'+mesFechamentoSel.slice(0,4)+'.');
 }
 async function okDireto(i){
  let x=equipamentos[i];
  if(feitoNoMes(x)&&!confirm(x.tag+' já tem apontamento neste mês. Lançar outro?'))return;
- apontamentos[chave(x)]=apontamentos[chave(x)]||[];
- apontamentos[chave(x)].push(novoAp(x,new Date().toISOString().slice(0,10),'Medido','','Medição',RESPONSAVEL_PADRAO,''));
+ apontamentos[x.id]=apontamentos[x.id]||[];
+ apontamentos[x.id].push(novoAp(x,hojeISO(),'Medido','','Medição',RESP,''));
  await persistir();mostrar();
 }
 async function lancarMassa(){
- let data=document.getElementById('dataMassa').value;
- let resp=document.getElementById('respMassa').value.trim()||RESPONSAVEL_PADRAO;
+ let data=$('dataMassa').value,resp=$('respMassa').value.trim()||RESP;
  if(!data)return alert('Informe a data');
- if(data.slice(0,7)!=mesFechamentoSel)
-  return alert('A data ('+data.split('-').reverse().join('/')+') não é de '+NOMES_MESES[+mesFechamentoSel.slice(5,7)-1]+'/'+mesFechamentoSel.slice(0,4)+', que é o mês do fechamento escolhido.');
- let alvos=listaFiltrada().filter(x=>noMes(x,+mesFechamentoSel.slice(5,7))&&!feitoNoMesRef(x,mesFechamentoSel)&&!excecoes.has(x.id));
+ if(data.slice(0,7)!=mesFechamentoSel)return alert('A data não é do mês do fechamento escolhido.');
+ let alvos=listaFiltrada().filter(x=>noMes(x,+mesFechamentoSel.slice(5,7))&&!feitoRefMes(x,mesFechamentoSel)&&!excecoes.has(x.id));
  if(!alvos.length)return alert('Nenhum pendente restante na lista atual');
- if(!confirm('Lançar Medido/Normal em '+alvos.length+' equipamentos de '+NOMES_MESES[+mesFechamentoSel.slice(5,7)-1]+'/'+mesFechamentoSel.slice(0,4)+', mantendo '+excecoes.size+' exceção(ões) de fora?'))return;
+ if(!confirm('Lançar Medido/Normal em '+alvos.length+' equipamentos de '+
+  MESES[+mesFechamentoSel.slice(5,7)-1]+'/'+mesFechamentoSel.slice(0,4)+
+  ', mantendo '+excecoes.size+' exceção(ões) de fora?'))return;
  ultimoLote=JSON.stringify(apontamentos);
- alvos.forEach(x=>{apontamentos[chave(x)]=apontamentos[chave(x)]||[];
-  apontamentos[chave(x)].push(novoAp(x,data,'Medido','','Medição',resp,''))});
- await persistir();alert(alvos.length+' apontamentos lançados. Agora clique em Tratar as exceções.');
- mostrar();
+ alvos.forEach(x=>{apontamentos[x.id]=apontamentos[x.id]||[];
+  apontamentos[x.id].push(novoAp(x,data,'Medido','','Medição',resp,''))});
+ await persistir();alert(alvos.length+' apontamentos lançados. Agora trate as exceções.');mostrar();
 }
 async function desfazerLote(){
  if(!ultimoLote)return alert('Nenhum lote pra desfazer');
  if(!confirm('Desfazer o último lançamento em massa?'))return;
  apontamentos=JSON.parse(ultimoLote);ultimoLote=null;await persistir();mostrar();
 }
-function formatarValorAba(v){
- if(typeof v=='number'&&v>30000&&v<60000){
-  let d=new Date(Math.round((v-25569)*86400000));
-  return d.toISOString().slice(0,10).split('-').reverse().join('/');
- }
+function fmtValor(v){
+ if(typeof v=='number'&&v>30000&&v<60000)
+  return new Date(Math.round((v-25569)*86400000)).toISOString().slice(0,10).split('-').reverse().join('/');
  return String(v);
+}
+function acharCabecalho(linhas){
+ let melhor=0,maior=-1;
+ for(let i=0;i<Math.min(12,linhas.length);i++){let p=0;
+  (linhas[i]||[]).forEach(v=>{let t=String(v||'').trim().toLowerCase();if(!t)return;
+   if(t.includes('tag'))p+=3;
+   if(t=='área'||t=='area')p+=2;
+   if(t.includes('equipamento')||t.includes('descrição'))p+=2;
+   if(t.includes('rodízio')||t.includes('situação')||t.includes('data'))p+=1});
+  if(p>maior){maior=p;melhor=i}}
+ return melhor;
 }
 async function abrir(i){
  atual=equipamentos[i];editandoAp=null;
  let foto=await ler('foto_'+atual.id)||await ler('foto_'+atual.tag+'_'+atual.area);
  let historico='';
- Object.keys(abas).forEach(nome=>{if(nome=='EQUIPAMENTOS')return;
-  let cabecalho=abas[nome][0]||[];
-  abas[nome].forEach((r,idx)=>{if(idx==0)return;
-   if(r.some(v=>String(v).trim()==atual.tag)){
-    let linhas=r.map((v,c)=>{
-     if(v===''||v==null)return '';
-     let rotulo=String(cabecalho[c]||'').trim()||('Coluna '+(c+1));
-     return `<div class="dadosLinha"><span>${esc(rotulo)}</span><strong>${esc(formatarValorAba(v))}</strong></div>`;
-    }).join('');
-    historico+=`<div class="dadosBloco"><div class="dadosTitulo">${esc(nome)}</div>${linhas}</div>`;
-   }})});
- let listaAp=(apontamentos[chave(atual)]||[]).map((ap,idx)=>({ap,idx})).reverse().map(o=>
-  `<div class="linha"><b>${esc(o.ap.data)}</b> • ${esc(o.ap.situacao||o.ap.tipo||'')} ${o.ap.justificativa?'• '+esc(o.ap.justificativa):''}
-   ${o.ap.categoria?'<br>Categoria: '+esc(o.ap.categoria):''}${o.ap.obs?'<br>'+esc(o.ap.obs):''}
-   ${o.ap.responsavel?'<br>Responsável: '+esc(o.ap.responsavel):''}
-   <br><button class="mini sec" onclick="editarAp(${o.idx})">✏️ Editar</button>
-   <button class="mini laranja" onclick="abrirFicha(${o.idx})">📋 Ficha</button>
-   <button class="mini perigo" onclick="excluirAp(${o.idx})">🗑️ Excluir</button></div>`).join('');
- let notaEquip=notaDe(atual);
- let listaFichas=(fichas[atual.id]||[]).map((f,idx)=>({f,idx})).reverse().map(o=>
+ Object.keys(abas).forEach(nome=>{
+  if(nome=='EQUIPAMENTOS'||nome=='Chart Data')return;
+  let linhas=abas[nome]||[];if(!linhas.length)return;
+  let idxCab=acharCabecalho(linhas),cab=linhas[idxCab]||[];
+  let colTag=cab.findIndex(v=>String(v||'').trim().toLowerCase().includes('tag'));
+  if(colTag<0)colTag=cab.findIndex(v=>String(v||'').trim().toLowerCase()=='equipamento');
+  if(colTag<0)colTag=2;
+  let ini=colTag;while(ini>0&&String(cab[ini-1]||'').trim())ini--;
+  let fim=colTag;while(fim<cab.length-1&&String(cab[fim+1]||'').trim())fim++;
+  let enc=linhas.filter((r,idx)=>idx>idxCab&&String(r[colTag]||'').trim()==atual.tag);
+  if(!enc.length)return;
+  let blocos=enc.map(r=>'<div class="dadosBloco">'+r.map((v,c)=>{
+   if(c<ini||c>fim||v===''||v==null)return '';
+   let rot=String(cab[c]||'').trim();if(!rot)return '';
+   return `<div class="dadosLinha"><span>${esc(rot)}</span><strong>${esc(fmtValor(v))}</strong></div>`;
+  }).join('')+'</div>').join('');
+  historico+=`<details class="abaDados"><summary>▸ ${esc(nome)} (${enc.length})</summary><div class="conteudoAba">${blocos}</div></details>`;
+ });
+ let listaAp=(apontamentos[atual.id]||[]).map((ap,idx)=>({ap,idx})).reverse().map(o=>
+  `<div class="linha"><b>${esc(o.ap.data)}</b> • ${esc(o.ap.situacao||'')} ${o.ap.justificativa?'• '+esc(o.ap.justificativa):''}
+  ${o.ap.categoria?'<br>Categoria: '+esc(o.ap.categoria):''}${o.ap.obs?'<br>'+esc(o.ap.obs):''}
+  ${o.ap.responsavel?'<br>Responsável: '+esc(o.ap.responsavel):''}
+  <br><button class="mini sec" onclick="editarAp(${o.idx})">✏️ Editar</button>
+  <button class="mini laranja" onclick="abrirFicha(${o.idx})">📋 Ficha</button>
+  <button class="mini perigo" onclick="excluirAp(${o.idx})">🗑️ Excluir</button></div>`).join('');
+ let notaEq=notaDe(atual);
+ let listaFichas=fichasDe(atual).map((f,idx)=>({f,idx})).reverse().map(o=>
   `<div class="linha"><b>${esc(o.f.data)}</b> • ${esc(o.f.criticidade)} • ${esc(o.f.falha||'')}
-   <br>${String(o.f.notaSAP||'').trim()?'<span class="badge notaOk">📝 Nota '+esc(o.f.notaSAP)+'</span>'
-    :(notaEquip?'<span class="badge notaOk">📝 Nota '+esc(notaEquip)+'</span>'
-    :'<span class="badge semNota">⚠️ Sem nota</span>')}
-   <br><button class="mini laranja" onclick="abrirFichaSalva(${o.idx})">📋 Abrir / editar ficha</button>
-   <button class="mini perigo" onclick="excluirFicha(${o.idx})">🗑️ Excluir</button></div>`).join('');
- let hoje=new Date().toISOString().slice(0,10);
- let dataPadraoAp=soExcecoes?mesFechamentoSel+'-15':hoje;
- let d=document.getElementById('detalhe');d.style.display='block';d.scrollTop=0;
- d.innerHTML=`<div class="caixa"><button onclick="document.getElementById('detalhe').style.display='none';mostrar()">← Voltar</button>
+  <br>${String(o.f.notaSAP||'').trim()||notaEq?'<span class="badge notaOk">📝 Nota '+esc(o.f.notaSAP||notaEq)+'</span>':'<span class="badge semNota">⚠️ Sem nota</span>'}
+  <br><button class="mini laranja" onclick="abrirFichaSalva(${o.idx})">📋 Abrir / editar ficha</button>
+  <button class="mini perigo" onclick="excluirFicha(${o.idx})">🗑️ Excluir</button></div>`).join('');
+ let d=$('detalhe');d.style.display='block';d.scrollTop=0;
+ d.innerHTML=`<div class="caixa"><button onclick="$('detalhe').style.display='none';mostrar()">← Voltar</button>
  <h2>${esc(atual.tag)} ${atual.class=='Hibernado'?'🌙':''}</h2>${foto?`<img src="${foto}">`:''}
  <button class="laranja" onclick="abrirFicha(-1)">📋 Gerar ficha de manutenção</button>
  <h3>Cadastro (editável)</h3>
@@ -514,117 +400,91 @@ async function abrir(i){
  <label>Área</label><input id="cadArea" value="${esc(atual.area)}">
  <label>Rodízio</label><select id="cadRodizio">${['P','I','PI'].map(r=>`<option ${atual.rodizio==r?'selected':''}>${r}</option>`).join('')}</select>
  <label>Classificação</label><select id="cadClass"><option value="" ${!atual.class?'selected':''}>Sem classificação</option>
- ${['Chesterton','Combustão','Chesterton + Combustão','Hibernado'].map(r=>`<option ${atual.class==r?'selected':''}>${r}</option>`).join('')}</select>
+ ${CLASSES.map(r=>`<option ${atual.class==r?'selected':''}>${r}</option>`).join('')}</select>
  <button class="sec" onclick="salvarCadastro()">💾 Salvar cadastro</button>
  ${atual.class=='Hibernado'?'<button onclick="deshibernar()">☀️ Deshibernar equipamento</button>'
   :'<button class="cinza" onclick="hibernar()">🌙 Hibernar equipamento</button>'}
- <label>Foto do equipamento (tirar outra substitui a atual)</label><input type="file" accept="image/*" onchange="salvarFoto(this)">
+ <label>Foto do equipamento (tirar outra substitui)</label><input type="file" accept="image/*" onchange="salvarFoto(this)">
  <h3 id="tituloAp">Novo apontamento</h3>
- <label>Data (pode ser retroativa)</label><input type="date" id="apData" value="${dataPadraoAp}">
- <label>Situação</label><select id="apSituacao" onchange="atualizarFormAp()">
-  <option>Medido</option><option>Não medido</option></select>
- <div id="blocoJustificativa" style="display:none">
- <label>Justificativa (obrigatória)</label><select id="apJustificativa">
-  <option value="">Selecione a justificativa</option>
-  ${JUSTIFICATIVAS.map(j=>`<option>${esc(j)}</option>`).join('')}</select>
- <label>Categoria (obrigatória)</label><select id="apCategoria">
-  <option value="">Selecione a categoria</option>
-  ${CATEGORIAS.map(j=>`<option>${esc(j)}</option>`).join('')}</select></div>
- <label>Responsável</label><input id="apResp" value="${RESPONSAVEL_PADRAO}">
- <label>Observação (opcional)</label><textarea id="apObs" rows="3" placeholder="Detalhe livre, se precisar"></textarea>
+ <label>Data (pode ser retroativa)</label><input type="date" id="apData" value="${soExcecoes?mesFechamentoSel+'-15':hojeISO()}">
+ <label>Situação</label><select id="apSituacao" onchange="atualizarFormAp()"><option>Medido</option><option>Não medido</option></select>
+ <div id="blocoJust" style="display:none">
+ <label>Justificativa (obrigatória)</label><select id="apJust"><option value="">Selecione</option>
+ ${JUST.map(j=>`<option>${esc(j)}</option>`).join('')}</select>
+ <label>Categoria (obrigatória)</label><select id="apCat"><option value="">Selecione</option>
+ ${CATS.map(j=>`<option>${esc(j)}</option>`).join('')}</select></div>
+ <label>Responsável</label><input id="apResp" value="${RESP}">
+ <label>Observação (opcional)</label><textarea id="apObs" rows="3"></textarea>
  <button id="btnAp" onclick="salvarApontamento()">✔ Salvar apontamento</button>
  <h3>Fichas de manutenção</h3>${listaFichas||'<p>Nenhuma ainda.</p>'}
  <h3>Apontamentos salvos</h3>${listaAp||'<p>Nenhum ainda.</p>'}
  <h3>Dados nas outras abas</h3>${historico||'<p>Nada encontrado nas outras abas.</p>'}
  <h3>Zona de perigo</h3>
  <button class="perigo" onclick="excluirEquipamento()">🗑️ Excluir equipamento de vez</button>
- <p class="small">Apaga cadastro, apontamentos, fichas e foto, e limpa a linha dele na planilha na exportação. Não tem volta.</p>
- </div>`;
+ <p class="small">Apaga cadastro, apontamentos, fichas e foto, e limpa a linha dele na planilha na exportação.</p></div>`;
 }
-function atualizarFormAp(){
- let nao=document.getElementById('apSituacao').value=='Não medido';
- document.getElementById('blocoJustificativa').style.display=nao?'block':'none';
-}
+function atualizarFormAp(){$('blocoJust').style.display=$('apSituacao').value=='Não medido'?'block':'none'}
 async function salvarCadastro(){
- atual.tag=document.getElementById('cadTag').value.trim();
- atual.desc=document.getElementById('cadDesc').value.trim();
- atual.area=corrigirArea(document.getElementById('cadArea').value.trim());
- atual.rodizio=document.getElementById('cadRodizio').value;
- atual.class=document.getElementById('cadClass').value;
+ atual.tag=$('cadTag').value.trim();atual.desc=$('cadDesc').value.trim();
+ atual.area=corrigirArea($('cadArea').value.trim());
+ atual.rodizio=$('cadRodizio').value;atual.class=$('cadClass').value;
  await persistir();montarAreas();alert('Cadastro atualizado');abrir(equipamentos.indexOf(atual));
 }
-async function hibernar(){if(!confirm('Hibernar '+atual.tag+'? Ele sai da programação do mês.'))return;
+async function hibernar(){if(!confirm('Hibernar '+atual.tag+'?'))return;
  atual.class='Hibernado';await persistir();abrir(equipamentos.indexOf(atual))}
 async function deshibernar(){
- let r=prompt('Volta como o quê? 1=Sem classificação, 2=Chesterton, 3=Combustão, 4=Chesterton + Combustão','1');
+ let r=prompt('Volta como? 1=Sem classificação, 2=Chesterton, 3=Combustão, 4=Chesterton + Combustão','1');
  if(r===null)return;
  atual.class=r=='2'?'Chesterton':r=='3'?'Combustão':r=='4'?'Chesterton + Combustão':'';
  await persistir();abrir(equipamentos.indexOf(atual));
 }
 async function excluirEquipamento(){
  let tag=atual.tag;
- if(!confirm('Excluir '+tag+' de vez? Vão junto apontamentos, fichas e foto, e a linha dele é limpa na planilha na exportação.'))return;
- let digitado=prompt('Pra confirmar, digite a TAG exatamente: '+tag);
- if(digitado!==tag)return alert('TAG não confere. Nada foi excluído.');
+ if(!confirm('Excluir '+tag+' de vez? Vão junto apontamentos, fichas e foto.'))return;
+ if(prompt('Pra confirmar, digite a TAG exatamente: '+tag)!==tag)return alert('TAG não confere. Nada foi excluído.');
  if(atual.linhaPlanilha)linhasExcluidas.push(atual.linhaPlanilha);
  delete apontamentos[atual.id];delete fichas[atual.id];excecoes.delete(atual.id);
- await apagarChave('foto_'+atual.id);
- await apagarChave('foto_'+atual.tag+'_'+atual.area);
- fotosIds.delete(atual.id);
- equipamentos=equipamentos.filter(x=>x.id!==atual.id);
- await persistir();montarAreas();
- document.getElementById('detalhe').style.display='none';
- mostrar();alert(tag+' excluído.');
+ await apagarChave('foto_'+atual.id);await apagarChave('foto_'+atual.tag+'_'+atual.area);
+ fotosIds.delete(atual.id);equipamentos=equipamentos.filter(x=>x.id!==atual.id);
+ await persistir();montarAreas();$('detalhe').style.display='none';mostrar();alert(tag+' excluído.');
 }
 function editarAp(idx){
- let ap=apontamentos[chave(atual)][idx];editandoAp=idx;
- document.getElementById('tituloAp').textContent='✏️ Editando apontamento';
- document.getElementById('apData').value=ap.data;
- document.getElementById('apSituacao').value=ap.situacao=='Não medido'?'Não medido':'Medido';
- atualizarFormAp();
- document.getElementById('apJustificativa').value=ap.justificativa||'';
- document.getElementById('apCategoria').value=ap.categoria||'';
- document.getElementById('apResp').value=ap.responsavel||RESPONSAVEL_PADRAO;
- document.getElementById('apObs').value=ap.obs||'';
- document.getElementById('btnAp').textContent='✔ Salvar correção';
- document.getElementById('tituloAp').scrollIntoView({behavior:'smooth'});
+ let ap=apontamentos[atual.id][idx];editandoAp=idx;
+ $('tituloAp').textContent='✏️ Editando apontamento';$('apData').value=ap.data;
+ $('apSituacao').value=ap.situacao=='Não medido'?'Não medido':'Medido';atualizarFormAp();
+ $('apJust').value=ap.justificativa||'';$('apCat').value=ap.categoria||'';
+ $('apResp').value=ap.responsavel||RESP;$('apObs').value=ap.obs||'';
+ $('btnAp').textContent='✔ Salvar correção';
+ $('tituloAp').scrollIntoView({behavior:'smooth'});
 }
 async function excluirAp(idx){if(!confirm('Excluir esse apontamento?'))return;
- apontamentos[chave(atual)].splice(idx,1);await persistir();abrir(equipamentos.indexOf(atual))}
+ apontamentos[atual.id].splice(idx,1);await persistir();abrir(equipamentos.indexOf(atual))}
 async function salvarApontamento(){
- let situacao=document.getElementById('apSituacao').value;
- let justificativa=document.getElementById('apJustificativa').value;
- let categoria=document.getElementById('apCategoria').value;
- if(situacao=='Não medido'&&!justificativa)return alert('Selecione a justificativa');
- if(situacao=='Não medido'&&!categoria)return alert('Selecione a categoria');
- let ap=novoAp(atual,document.getElementById('apData').value,situacao,
-  situacao=='Não medido'?justificativa:'',situacao=='Não medido'?categoria:'Medição',
-  document.getElementById('apResp').value.trim(),document.getElementById('apObs').value.trim());
+ let sit=$('apSituacao').value,just=$('apJust').value,cat=$('apCat').value;
+ if(sit=='Não medido'&&!just)return alert('Selecione a justificativa');
+ if(sit=='Não medido'&&!cat)return alert('Selecione a categoria');
+ let ap=novoAp(atual,$('apData').value,sit,sit=='Não medido'?just:'',
+  sit=='Não medido'?cat:'Medição',$('apResp').value.trim(),$('apObs').value.trim());
  if(!ap.data)return alert('Informe a data');
- let k=chave(atual);apontamentos[k]=apontamentos[k]||[];
- if(editandoAp!==null)apontamentos[k][editandoAp]=ap;
+ apontamentos[atual.id]=apontamentos[atual.id]||[];
+ if(editandoAp!==null)apontamentos[atual.id][editandoAp]=ap;
  else{
-  let mesAp=ap.data.slice(0,7);
-  if(feitoNoMesRef(atual,mesAp)
-   &&!confirm(atual.tag+' já tem apontamento em '+NOMES_MESES[+mesAp.slice(5,7)-1]+'/'+mesAp.slice(0,4)+'. Lançar outro?'))return;
-  apontamentos[k].push(ap);
+  if(feitoRefMes(atual,ap.data.slice(0,7))&&
+   !confirm(atual.tag+' já tem apontamento em '+MESES[+ap.data.slice(5,7)-1]+'/'+ap.data.slice(0,4)+'. Lançar outro?'))return;
+  apontamentos[atual.id].push(ap);
  }
- excecoes.delete(atual.id);
- await persistir();alert(editandoAp!==null?'Apontamento corrigido':(ap.categoria=='Extra'?'Apontamento salvo como EXTRA, fora do rodízio':'Apontamento salvo offline'));
+ excecoes.delete(atual.id);await persistir();
+ alert(editandoAp!==null?'Apontamento corrigido':(ap.categoria=='Extra'?'Salvo como EXTRA, fora do rodízio':'Apontamento salvo offline'));
  abrir(equipamentos.indexOf(atual));
 }
-// ---------- FICHA DE MANUTENÇÃO ----------
 async function abrirFicha(apIdx){
  let ap=apIdx>=0?(apontamentos[atual.id]||[])[apIdx]:null;
  fichaIdx=null;fichaFotoFalha=null;
- mostrarTelaFicha({
-  tag:atual.tag,desc:atual.desc,area:atual.area,
-  data:ap?ap.data:new Date().toISOString().slice(0,10),
-  responsavel:ap?ap.responsavel:RESPONSAVEL_PADRAO,
-  situacao:ap?ap.situacao:'Medido',
-  justificativa:ap?ap.justificativa:'',categoria:ap?ap.categoria:'',
-  falha:ap?ap.obs:'',criticidade:'Média',recomendacao:'',notaSAP:notaDe(atual),fotoFalha:null
- });
+ mostrarTelaFicha({tag:atual.tag,desc:atual.desc,area:atual.area,
+  data:ap?ap.data:hojeISO(),responsavel:ap?ap.responsavel:RESP,
+  situacao:ap?ap.situacao:'Medido',justificativa:ap?ap.justificativa:'',
+  categoria:ap?ap.categoria:'',falha:ap?ap.obs:'',criticidade:'Média',
+  recomendacao:'',notaSAP:notaDe(atual),fotoFalha:null});
 }
 async function abrirFichaSalva(idx){
  fichaIdx=idx;fichaFotoFalha=fichas[atual.id][idx].fotoFalha||null;
@@ -635,16 +495,11 @@ async function abrirFichaSalva(idx){
 async function mostrarTelaFicha(f){
  fichaEquipId=atual.id;
  fichaFoto=await ler('foto_'+atual.id)||await ler('foto_'+atual.tag+'_'+atual.area);
- let fotoMostrada=fichaFotoFalha||fichaFoto;
- let t=document.getElementById('telaFicha');t.style.display='block';t.scrollTop=0;
- t.innerHTML=`<div class="caixa">
- <button onclick="document.getElementById('telaFicha').style.display='none'">← Voltar</button>
- <h2>📋 Ficha de manutenção</h2>
- <p class="small">Vem pré-preenchida, mas tudo é editável antes de gerar.</p>
- <div id="fotoFichaBox">${fotoMostrada?`<img src="${fotoMostrada}">
-  <p class="small">${fichaFotoFalha?'📸 Foto da falha':'Foto do equipamento (cadastro)'}</p>`:''}</div>
- <label>📸 Foto da falha (tirar ou escolher agora)</label>
- <input type="file" accept="image/*" onchange="escolherFotoFalha(this)">
+ let foto=fichaFotoFalha||fichaFoto,t=$('telaFicha');t.style.display='block';t.scrollTop=0;
+ t.innerHTML=`<div class="caixa"><button onclick="$('telaFicha').style.display='none'">← Voltar</button>
+ <h2>📋 Ficha de manutenção</h2><p class="small">Pré-preenchida, mas tudo é editável.</p>
+ <div id="fotoFichaBox">${foto?`<img src="${foto}"><p class="small">${fichaFotoFalha?'📸 Foto da falha':'Foto do equipamento (cadastro)'}</p>`:''}</div>
+ <label>📸 Foto da falha</label><input type="file" accept="image/*" onchange="escolherFotoFalha(this)">
  ${fichaFotoFalha?'<button class="sec" onclick="removerFotoFalha()">Remover foto da falha</button>':''}
  <label>TAG</label><input id="fiTag" value="${esc(f.tag)}">
  <label>Equipamento</label><input id="fiDesc" value="${esc(f.desc)}">
@@ -652,641 +507,472 @@ async function mostrarTelaFicha(f){
  <label>Data</label><input type="date" id="fiData" value="${esc(f.data)}">
  <label>Responsável</label><input id="fiResp" value="${esc(f.responsavel)}">
  <label>Situação</label><select id="fiSituacao">
-  <option ${f.situacao=='Medido'?'selected':''}>Medido</option>
-  <option ${f.situacao=='Não medido'?'selected':''}>Não medido</option></select>
- <label>Justificativa</label><select id="fiJustificativa"><option value="">—</option>
-  ${JUSTIFICATIVAS.map(j=>`<option ${f.justificativa==j?'selected':''}>${esc(j)}</option>`).join('')}</select>
- <label>Categoria</label><select id="fiCategoria"><option value="">—</option>
-  ${CATEGORIAS.map(j=>`<option ${f.categoria==j?'selected':''}>${esc(j)}</option>`).join('')}</select>
- <label>Falha observada</label><textarea id="fiFalha" rows="4" placeholder="O que você viu, ouviu ou mediu">${esc(f.falha)}</textarea>
- <label>Criticidade</label><select id="fiCriticidade">
-  ${['Baixa','Média','Alta','Urgente'].map(j=>`<option ${f.criticidade==j?'selected':''}>${j}</option>`).join('')}</select>
- <label>Recomendação</label><textarea id="fiRecomendacao" rows="3" placeholder="O que você sugere pra manutenção">${esc(f.recomendacao)}</textarea>
- <label>Nota SAP (em branco = sem nota, pra programar)</label><input id="fiNota" value="${esc(f.notaSAP)}" placeholder="Em branco = programar">
+ <option ${f.situacao=='Medido'?'selected':''}>Medido</option>
+ <option ${f.situacao=='Não medido'?'selected':''}>Não medido</option></select>
+ <label>Justificativa</label><select id="fiJust"><option value="">—</option>
+ ${JUST.map(j=>`<option ${f.justificativa==j?'selected':''}>${esc(j)}</option>`).join('')}</select>
+ <label>Categoria</label><select id="fiCat"><option value="">—</option>
+ ${CATS.map(j=>`<option ${f.categoria==j?'selected':''}>${esc(j)}</option>`).join('')}</select>
+ <label>Falha observada</label><textarea id="fiFalha" rows="4">${esc(f.falha)}</textarea>
+ <label>Criticidade</label><select id="fiCrit">
+ ${['Baixa','Média','Alta','Urgente'].map(j=>`<option ${f.criticidade==j?'selected':''}>${j}</option>`).join('')}</select>
+ <label>Recomendação</label><textarea id="fiRec" rows="3">${esc(f.recomendacao)}</textarea>
+ <label>Nota SAP (em branco = programar)</label><input id="fiNota" value="${esc(f.notaSAP)}">
  <button class="sec" onclick="salvarFicha()">💾 Salvar ficha</button>
  <button class="verde" onclick="compartilharTextoFicha()">💬 Compartilhar texto (WhatsApp)</button>
  <button class="laranja" onclick="gerarImagemFicha()">🖼️ Gerar imagem da ficha</button>
- <div id="previaFicha"></div>
- </div>`;
+ <div id="previaFicha"></div></div>`;
 }
-function escolherFotoFalha(input){
- let f=input.files[0];if(!f)return;
+function reduzirFoto(file,cb){
  let img=new Image();img.onload=()=>{
-  let cv=document.createElement('canvas'),escala=Math.min(1,800/img.width);
-  cv.width=img.width*escala;cv.height=img.height*escala;
+  let cv=document.createElement('canvas'),e=Math.min(1,800/img.width);
+  cv.width=img.width*e;cv.height=img.height*e;
   cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
-  fichaFotoFalha=cv.toDataURL('image/jpeg',.65);
-  document.getElementById('fotoFichaBox').innerHTML=
-   `<img src="${fichaFotoFalha}"><p class="small">📸 Foto da falha</p>`;
- };img.src=URL.createObjectURL(f);
+  cb(cv.toDataURL('image/jpeg',.65))};
+ img.src=URL.createObjectURL(file);
 }
-function removerFotoFalha(){
- fichaFotoFalha=null;
- document.getElementById('fotoFichaBox').innerHTML=fichaFoto?
-  `<img src="${fichaFoto}"><p class="small">Foto do equipamento (cadastro)</p>`:'';
-}
-function lerFicha(){
- return {tag:document.getElementById('fiTag').value.trim(),
-  desc:document.getElementById('fiDesc').value.trim(),
-  area:document.getElementById('fiArea').value.trim(),
-  data:document.getElementById('fiData').value,
-  responsavel:document.getElementById('fiResp').value.trim(),
-  situacao:document.getElementById('fiSituacao').value,
-  justificativa:document.getElementById('fiJustificativa').value,
-  categoria:document.getElementById('fiCategoria').value,
-  falha:document.getElementById('fiFalha').value.trim(),
-  criticidade:document.getElementById('fiCriticidade').value,
-  recomendacao:document.getElementById('fiRecomendacao').value.trim(),
-  notaSAP:document.getElementById('fiNota').value.trim(),
-  fotoFalha:fichaFotoFalha};
-}
-async function salvarFicha(){
- await salvarFichaSilencioso();mostrar();
- alert('Ficha salva e apontamento registrado. Dá pra reabrir e editar depois.');
-}
-async function excluirFicha(idx){
- let f=fichas[atual.id][idx];
- if(!confirm('Excluir essa ficha? O apontamento automático dela também sai junto.'))return;
- fichas[atual.id].splice(idx,1);
- let aps=apontamentos[atual.id]||[];
- let pos=aps.findIndex(ap=>ap.origem=='ficha'&&ap.data==f.data);
- if(pos>=0)aps.splice(pos,1);
- await persistir();abrir(equipamentos.indexOf(atual));
-}
-function dataBR(iso){if(!iso)return '';let p=iso.split('-');return p[2]+'/'+p[1]+'/'+p[0]}
-function textoFicha(f){
- let linhas=['📋 *FICHA DE MANUTENÇÃO — PREDITIVA*','',
-  '*TAG:* '+f.tag,'*Equipamento:* '+f.desc,'*Área:* '+f.area,
-  '*Data:* '+dataBR(f.data),'*Responsável:* '+f.responsavel,
-  '*Situação:* '+f.situacao];
- if(f.justificativa)linhas.push('*Justificativa:* '+f.justificativa);
- if(f.categoria)linhas.push('*Categoria:* '+f.categoria);
- linhas.push('*Criticidade:* '+f.criticidade,'',
-  '*Falha observada:*',f.falha||'—');
- if(f.recomendacao)linhas.push('','*Recomendação:*',f.recomendacao);
- linhas.push('','*Nota SAP:* '+(f.notaSAP||'programar'));
- return linhas.join('\n');
-}
-async function compartilharTextoFicha(){
- await salvarFichaSilencioso();
- let texto=textoFicha(lerFicha());
- if(navigator.share){try{await navigator.share({text:texto});return}catch(e){}}
- try{await navigator.clipboard.writeText(texto);alert('Texto copiado. Cola no WhatsApp.')}
- catch(e){prompt('Copie o texto da ficha:',texto)}
-}
+function escolherFotoFalha(input){let f=input.files[0];if(!f)return;
+ reduzirFoto(f,url=>{fichaFotoFalha=url;
+  $('fotoFichaBox').innerHTML=`<img src="${url}"><p class="small">📸 Foto da falha</p>`})}
+function removerFotoFalha(){fichaFotoFalha=null;
+ $('fotoFichaBox').innerHTML=fichaFoto?`<img src="${fichaFoto}"><p class="small">Foto do equipamento (cadastro)</p>`:''}
+function lerFicha(){return{tag:$('fiTag').value.trim(),desc:$('fiDesc').value.trim(),
+ area:$('fiArea').value.trim(),data:$('fiData').value,responsavel:$('fiResp').value.trim(),
+ situacao:$('fiSituacao').value,justificativa:$('fiJust').value,categoria:$('fiCat').value,
+ falha:$('fiFalha').value.trim(),criticidade:$('fiCrit').value,
+ recomendacao:$('fiRec').value.trim(),notaSAP:$('fiNota').value.trim(),fotoFalha:fichaFotoFalha}}
 async function salvarFichaSilencioso(){
  let f=lerFicha();fichas[fichaEquipId]=fichas[fichaEquipId]||[];
  if(fichaIdx!==null)fichas[fichaEquipId][fichaIdx]=f;
  else{fichas[fichaEquipId].push(f);fichaIdx=fichas[fichaEquipId].length-1}
- if(f.notaSAP){
-  fichas[fichaEquipId].forEach(outra=>{
-   if(!String(outra.notaSAP||'').trim())outra.notaSAP=f.notaSAP;
-  });
- }
- sincronizarFichas();
- await persistir();
+ if(f.notaSAP)fichas[fichaEquipId].forEach(o=>{if(!String(o.notaSAP||'').trim())o.notaSAP=f.notaSAP});
+ sincronizar();await persistir();
 }
-function quebrarTexto(ctx,texto,largura){
- let palavras=String(texto||'—').split(/\s+/),linhas=[],atualL='';
- palavras.forEach(p=>{
+async function salvarFicha(){await salvarFichaSilencioso();mostrar();
+ alert('Ficha salva e apontamento registrado.')}
+async function excluirFicha(idx){
+ let f=fichas[atual.id][idx];
+ if(!confirm('Excluir essa ficha? O apontamento automático dela sai junto.'))return;
+ fichas[atual.id].splice(idx,1);
+ let aps=apontamentos[atual.id]||[],pos=aps.findIndex(ap=>ap.origem=='ficha'&&ap.data==f.data);
+ if(pos>=0)aps.splice(pos,1);
+ await persistir();abrir(equipamentos.indexOf(atual));
+}
+const dataBR=iso=>iso?iso.split('-').reverse().join('/'):'';
+function textoFicha(f){
+ let l=['📋 *FICHA DE MANUTENÇÃO — PREDITIVA*','','*TAG:* '+f.tag,'*Equipamento:* '+f.desc,
+ '*Área:* '+f.area,'*Data:* '+dataBR(f.data),'*Responsável:* '+f.responsavel,'*Situação:* '+f.situacao];
+ if(f.justificativa)l.push('*Justificativa:* '+f.justificativa);
+ if(f.categoria)l.push('*Categoria:* '+f.categoria);
+ l.push('*Criticidade:* '+f.criticidade,'','*Falha observada:*',f.falha||'—');
+ if(f.recomendacao)l.push('','*Recomendação:*',f.recomendacao);
+ l.push('','*Nota SAP:* '+(f.notaSAP||'programar'));return l.join('\n');
+}
+async function compartilharTextoFicha(){
+ await salvarFichaSilencioso();let texto=textoFicha(lerFicha());
+ if(navigator.share){try{await navigator.share({text:texto});return}catch(e){}}
+ try{await navigator.clipboard.writeText(texto);alert('Texto copiado. Cola no WhatsApp.')}
+ catch(e){prompt('Copie o texto da ficha:',texto)}
+}
+function quebrar(ctx,texto,larg){
+ let linhas=[],atualL='';
+ String(texto||'—').split(/\s+/).forEach(p=>{
   let teste=atualL?atualL+' '+p:p;
-  if(ctx.measureText(teste).width>largura&&atualL){linhas.push(atualL);atualL=p}
-  else atualL=teste;
- });
- if(atualL)linhas.push(atualL);
- return linhas;
+  if(ctx.measureText(teste).width>larg&&atualL){linhas.push(atualL);atualL=p}else atualL=teste});
+ if(atualL)linhas.push(atualL);return linhas;
 }
 async function gerarImagemFicha(){
  await salvarFichaSilencioso();
- let f=lerFicha(),W=900,margem=50,largura=W-margem*2;
+ let f=lerFicha(),W=900,m=50,larg=W-m*2;
  let cv=document.createElement('canvas');cv.width=W;cv.height=1600;
  let ctx=cv.getContext('2d');
- ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,1600);
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,W,1600);
  ctx.fillStyle='#0b3d91';ctx.fillRect(0,0,W,110);
- ctx.fillStyle='#ffffff';ctx.font='bold 40px Arial';
- ctx.fillText('FICHA DE MANUTENÇÃO',margem,55);
- ctx.font='28px Arial';ctx.fillText('Preditiva Unipar',margem,92);
+ ctx.fillStyle='#fff';ctx.font='bold 40px Arial';ctx.fillText('FICHA DE MANUTENÇÃO',m,55);
+ ctx.font='28px Arial';ctx.fillText('Preditiva Unipar',m,92);
  let y=170;
- const campo=(rotulo,valor,negrito)=>{
-  ctx.fillStyle='#0b3d91';ctx.font='bold 28px Arial';
-  ctx.fillText(rotulo,margem,y);y+=38;
-  ctx.fillStyle='#111111';ctx.font=(negrito?'bold ':'')+'32px Arial';
-  quebrarTexto(ctx,valor,largura).forEach(l=>{ctx.fillText(l,margem,y);y+=40});
-  y+=14;
- };
- campo('TAG',f.tag,true);
- campo('Equipamento',f.desc);
- campo('Área',f.area);
+ const campo=(rot,val,neg)=>{ctx.fillStyle='#0b3d91';ctx.font='bold 28px Arial';
+  ctx.fillText(rot,m,y);y+=38;ctx.fillStyle='#111';ctx.font=(neg?'bold ':'')+'32px Arial';
+  quebrar(ctx,val,larg).forEach(l=>{ctx.fillText(l,m,y);y+=40});y+=14};
+ campo('TAG',f.tag,true);campo('Equipamento',f.desc);campo('Área',f.area);
  campo('Data / Responsável',dataBR(f.data)+'  •  '+f.responsavel);
  campo('Situação',f.situacao+(f.justificativa?' — '+f.justificativa:''));
  if(f.categoria)campo('Categoria',f.categoria);
- let cores={'Baixa':'#2e7d32','Média':'#ef6c00','Alta':'#c62828','Urgente':'#6a1b9a'};
- ctx.fillStyle=cores[f.criticidade]||'#333';ctx.font='bold 34px Arial';
- ctx.fillText('Criticidade: '+f.criticidade,margem,y);y+=58;
+ ctx.fillStyle={'Baixa':'#2e7d32','Média':'#ef6c00','Alta':'#c62828','Urgente':'#6a1b9a'}[f.criticidade]||'#333';
+ ctx.font='bold 34px Arial';ctx.fillText('Criticidade: '+f.criticidade,m,y);y+=58;
  campo('Falha observada',f.falha);
  if(f.recomendacao)campo('Recomendação',f.recomendacao);
  campo('Nota SAP',f.notaSAP||'programar');
- let fotoUsada=fichaFotoFalha||fichaFoto;
+ let foto=fichaFotoFalha||fichaFoto;
  const finalizar=()=>{
-  let corte=document.createElement('canvas');
-  corte.width=W;corte.height=Math.min(1600,y+30);
+  let corte=document.createElement('canvas');corte.width=W;corte.height=Math.min(1600,y+30);
   corte.getContext('2d').drawImage(cv,0,0);
-  corte.toBlob(async blob=>{
-   let url=URL.createObjectURL(blob);
-   document.getElementById('previaFicha').innerHTML=
-    `<img src="${url}"><button class="verde" id="btnCompartilharImg">💬 Compartilhar imagem</button>
-     <button class="sec" id="btnBaixarImg">⬇️ Baixar imagem</button>`;
-   document.getElementById('btnBaixarImg').onclick=()=>baixar(blob,'ficha-'+f.tag+'.png');
-   document.getElementById('btnCompartilharImg').onclick=async()=>{
-    let arquivo=new File([blob],'ficha-'+f.tag+'.png',{type:'image/png'});
-    if(navigator.canShare&&navigator.canShare({files:[arquivo]})){
-     try{await navigator.share({files:[arquivo],text:textoFicha(f)});return}catch(e){}
-    }
-    baixar(blob,'ficha-'+f.tag+'.png');
-    alert('Imagem baixada. Anexa no WhatsApp.');
-   };
-   document.getElementById('previaFicha').scrollIntoView({behavior:'smooth'});
-  },'image/png');
- };
- if(!fotoUsada){finalizar();return}
+  corte.toBlob(blob=>{
+   $('previaFicha').innerHTML=`<img src="${URL.createObjectURL(blob)}">
+   <button class="verde" id="btnImg">💬 Compartilhar imagem</button>
+   <button class="sec" id="btnBaixarImg">⬇️ Baixar imagem</button>`;
+   $('btnBaixarImg').onclick=()=>baixar(blob,'ficha-'+f.tag+'.png');
+   $('btnImg').onclick=async()=>{
+    let arq=new File([blob],'ficha-'+f.tag+'.png',{type:'image/png'});
+    if(navigator.canShare&&navigator.canShare({files:[arq]})){
+     try{await navigator.share({files:[arq],text:textoFicha(f)});return}catch(e){}}
+    baixar(blob,'ficha-'+f.tag+'.png');alert('Imagem baixada. Anexa no WhatsApp.')};
+   $('previaFicha').scrollIntoView({behavior:'smooth'});
+  },'image/png')};
+ if(!foto)return finalizar();
  let img=new Image();
- img.onload=()=>{
-  ctx.fillStyle='#0b3d91';ctx.font='bold 28px Arial';
-  ctx.fillText(fichaFotoFalha?'Foto da falha':'Foto do equipamento',margem,y);y+=16;
-  let alt=Math.min(460,largura*img.height/img.width);
-  ctx.drawImage(img,margem,y,largura,alt);y+=alt+20;finalizar();
- };
- img.onerror=finalizar;img.src=fotoUsada;
+ img.onload=()=>{ctx.fillStyle='#0b3d91';ctx.font='bold 28px Arial';
+  ctx.fillText(fichaFotoFalha?'Foto da falha':'Foto do equipamento',m,y);y+=16;
+  let alt=Math.min(460,larg*img.height/img.width);
+  ctx.drawImage(img,m,y,larg,alt);y+=alt+20;finalizar()};
+ img.onerror=finalizar;img.src=foto;
 }
-// ---------- NOVO EQUIPAMENTO ----------
 function abrirNovo(){
  let areas=[...new Set(equipamentos.map(x=>x.area))].sort();
  let descs=[...new Set(equipamentos.map(x=>x.desc))].sort();
- let t=document.getElementById('telaNovo');t.style.display='block';t.scrollTop=0;
- t.innerHTML=`<div style="max-width:800px;margin:auto">
- <button onclick="document.getElementById('telaNovo').style.display='none'">← Voltar</button>
+ let t=$('telaNovo');t.style.display='block';t.scrollTop=0;
+ t.innerHTML=`<div class="caixa"><button onclick="$('telaNovo').style.display='none'">← Voltar</button>
  <h2>➕ Novo equipamento</h2>
- <p class="small">Cadastro completo, igual aos da planilha. Salva offline e entra na gerencial na exportação.</p>
- <label>Área</label><input id="novoArea" list="areasLista" placeholder="Escolha ou digite uma área nova">
+ <label>Área</label><input id="novoArea" list="areasLista">
  <datalist id="areasLista">${areas.map(a=>`<option value="${esc(a)}">`).join('')}</datalist>
- <label>Descrição do equipamento</label><input id="novoDesc" list="descLista" placeholder="Ex.: BOMBA CENTRÍFUGA">
+ <label>Descrição</label><input id="novoDesc" list="descLista">
  <datalist id="descLista">${descs.map(a=>`<option value="${esc(a)}">`).join('')}</datalist>
- <label>TAG</label><input id="novoTag" placeholder="Ex.: U2-BC-999" style="text-transform:uppercase">
- <label>Rodízio de inspeções</label><select id="novoRodizio">
-  <option value="PI" selected>PI (todo mês)</option>
-  <option value="P">P (meses pares)</option>
-  <option value="I">I (meses ímpares)</option></select>
- <label>Classificação</label><select id="novoClass">
-  <option value="" selected>Sem classificação</option>
-  <option>Chesterton</option><option>Combustão</option>
-  <option>Chesterton + Combustão</option><option>Hibernado</option></select>
- <button class="verde" onclick="salvarNovo()">✔ Cadastrar equipamento</button>
- </div>`;
+ <label>TAG</label><input id="novoTag" style="text-transform:uppercase">
+ <label>Rodízio</label><select id="novoRodizio"><option value="PI">PI (todo mês)</option>
+ <option value="P">P (meses pares)</option><option value="I">I (meses ímpares)</option></select>
+ <label>Classificação</label><select id="novoClass"><option value="">Sem classificação</option>
+ ${CLASSES.map(c=>`<option>${c}</option>`).join('')}</select>
+ <button class="verde" onclick="salvarNovo()">✔ Cadastrar equipamento</button></div>`;
 }
 async function salvarNovo(){
- let area=corrigirArea(document.getElementById('novoArea').value.trim().toUpperCase());
- let desc=document.getElementById('novoDesc').value.trim();
- let tag=document.getElementById('novoTag').value.trim().toUpperCase();
+ let area=corrigirArea($('novoArea').value.trim().toUpperCase());
+ let desc=$('novoDesc').value.trim(),tag=$('novoTag').value.trim().toUpperCase();
  if(!area||!desc||!tag)return alert('Preencha área, descrição e TAG');
  let dup=equipamentos.find(x=>x.tag.toUpperCase()==tag);
- if(dup&&!confirm('Já existe '+tag+' em '+dup.area+' ('+dup.desc+'). Cadastrar mesmo assim como duplicado?'))return;
- let maiorLinhaEq=Math.max(1,...equipamentos.map(x=>x.linhaPlanilha||0),...linhasExcluidas);
- let novo={id:'eq'+Date.now(),linhaPlanilha:maiorLinhaEq+1,area,desc,tag,
-  rodizio:document.getElementById('novoRodizio').value,
-  class:document.getElementById('novoClass').value,novo:true};
- equipamentos.push(novo);
- await persistir();montarAreas();
- document.getElementById('telaNovo').style.display='none';
- alert(tag+' cadastrado. Já pode apontar e fazer ficha.');
- abrir(equipamentos.length-1);
+ if(dup&&!confirm('Já existe '+tag+' em '+dup.area+'. Cadastrar mesmo assim?'))return;
+ equipamentos.push({id:'eq'+Date.now(),
+  linhaPlanilha:Math.max(1,...equipamentos.map(x=>x.linhaPlanilha||0),...linhasExcluidas)+1,
+  area,desc,tag,rodizio:$('novoRodizio').value,class:$('novoClass').value,novo:true});
+ await persistir();montarAreas();$('telaNovo').style.display='none';
+ alert(tag+' cadastrado.');abrir(equipamentos.length-1);
 }
-// ---------- EXPORTAÇÃO ----------
-function baixar(blob,nome){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+function baixar(blob,nome){let a=document.createElement('a');
+ a.href=URL.createObjectURL(blob);a.download=nome;a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 function prepararCompartilhar(blob,nome){
  ultimoArquivo=blob;ultimoNome=nome;
- document.getElementById('areaCompartilhar').innerHTML=
-  `<button class="verde" onclick="compartilharUltimo()">💬 Compartilhar ${esc(nome)} (${(blob.size/1048576).toFixed(1)} MB)</button>
-   <button class="sec" onclick="baixar(ultimoArquivo,ultimoNome)">⬇️ Baixar ${esc(nome)}</button>`;
- document.getElementById('areaCompartilhar').scrollIntoView({behavior:'smooth'});
+ $('areaCompartilhar').innerHTML=
+ `<button class="verde" onclick="compartilharUltimo()">💬 Compartilhar ${esc(nome)} (${(blob.size/1048576).toFixed(1)} MB)</button>
+  <button class="sec" onclick="baixar(ultimoArquivo,ultimoNome)">⬇️ Baixar ${esc(nome)}</button>`;
+ $('areaCompartilhar').scrollIntoView({behavior:'smooth'});
 }
 async function compartilharUltimo(){
  if(!ultimoArquivo)return;
- let arquivo=new File([ultimoArquivo],ultimoNome,{type:ultimoArquivo.type||'application/octet-stream'});
- if(navigator.canShare&&navigator.canShare({files:[arquivo]})){
-  try{await navigator.share({files:[arquivo]});return}catch(e){if(e.name=='AbortError')return}
- }
+ let arq=new File([ultimoArquivo],ultimoNome,{type:ultimoArquivo.type||'application/octet-stream'});
+ if(navigator.canShare&&navigator.canShare({files:[arq]})){
+  try{await navigator.share({files:[arq]});return}catch(e){if(e.name=='AbortError')return}}
  baixar(ultimoArquivo,ultimoNome);
 }
 async function abrirAbaXml(zip,nomeAba){
- let wbXml=await zip.file('xl/workbook.xml').async('string');
- let relsXml=await zip.file('xl/_rels/workbook.xml.rels').async('string');
- let doc=new DOMParser().parseFromString(wbXml,'text/xml');
- let rels=new DOMParser().parseFromString(relsXml,'text/xml'),alvo=null;
+ let doc=new DOMParser().parseFromString(await zip.file('xl/workbook.xml').async('string'),'text/xml');
+ let rels=new DOMParser().parseFromString(await zip.file('xl/_rels/workbook.xml.rels').async('string'),'text/xml');
+ let alvo=null;
  doc.querySelectorAll('sheet').forEach(s=>{if(s.getAttribute('name')==nomeAba){
   let rid=s.getAttribute('r:id');
   rels.querySelectorAll('Relationship').forEach(r=>{if(r.getAttribute('Id')==rid)alvo=r.getAttribute('Target')})}});
  if(!alvo)throw new Error('aba '+nomeAba+' não encontrada');
  let caminho=alvo.startsWith('/')?alvo.slice(1):('xl/'+alvo.replace(/^\.\//,''));
  let sd=new DOMParser().parseFromString(await zip.file(caminho).async('string'),'text/xml');
- return {doc,sd,caminho};
+ return{doc,sd,caminho};
 }
-function indiceColuna(ref){
- let letras=ref.replace(/\d/g,''),n=0;
- for(let i=0;i<letras.length;i++)n=n*26+(letras.charCodeAt(i)-64);
- return n;
-}
+function indiceColuna(ref){let l=ref.replace(/\d/g,''),n=0;
+ for(let i=0;i<l.length;i++)n=n*26+(l.charCodeAt(i)-64);return n}
 function definirCelula(sd,ref,valor,ehData){
  const NS=sd.documentElement.namespaceURI;let c=null;
  sd.querySelectorAll('c').forEach(el=>{if(el.getAttribute('r')==ref)c=el});
  if(!c){let num=ref.replace(/\D/g,''),linha=null;
   sd.querySelectorAll('row').forEach(r=>{if(r.getAttribute('r')==num)linha=r});
   if(!linha){linha=sd.createElementNS(NS,'row');linha.setAttribute('r',num);
-   let sheetData=sd.querySelector('sheetData'),seguinte=null;
-   sheetData.querySelectorAll('row').forEach(r=>{
-    if(!seguinte&&(+r.getAttribute('r')||0)>+num)seguinte=r});
-   if(seguinte)sheetData.insertBefore(linha,seguinte);
-   else sheetData.appendChild(linha)}
+   let dados=sd.querySelector('sheetData'),seg=null;
+   dados.querySelectorAll('row').forEach(r=>{if(!seg&&(+r.getAttribute('r')||0)>+num)seg=r});
+   seg?dados.insertBefore(linha,seg):dados.appendChild(linha)}
   c=sd.createElementNS(NS,'c');c.setAttribute('r',ref);
-  let seguinte=null;
+  let seg=null;
   linha.querySelectorAll('c').forEach(el=>{
-   if(!seguinte&&indiceColuna(el.getAttribute('r')||'')>indiceColuna(ref))seguinte=el});
-  if(seguinte)linha.insertBefore(c,seguinte);
-  else linha.appendChild(c)}
+   if(!seg&&indiceColuna(el.getAttribute('r')||'')>indiceColuna(ref))seg=el});
+  seg?linha.insertBefore(c,seg):linha.appendChild(c)}
  c.removeAttribute('t');while(c.firstChild)c.removeChild(c.firstChild);
  if(valor!==''&&valor!=null){
   if(ehData){let v=sd.createElementNS(NS,'v');v.textContent=valor;c.appendChild(v)}
-  else{c.setAttribute('t','inlineStr');let is=sd.createElementNS(NS,'is'),t=sd.createElementNS(NS,'t');
+  else{c.setAttribute('t','inlineStr');
+   let is=sd.createElementNS(NS,'is'),t=sd.createElementNS(NS,'t');
    t.textContent=String(valor);is.appendChild(t);c.appendChild(is)}}
- return true;
 }
-function serialData(iso){let p=iso.split('-').map(Number);
- return Math.round(Date.UTC(p[0],p[1]-1,p[2])/86400000)+25569}
-function maiorLinha(sd){let m=0;sd.querySelectorAll('row').forEach(r=>{m=Math.max(m,+r.getAttribute('r')||0)});return m}
+const serialData=iso=>{let p=iso.split('-').map(Number);
+ return Math.round(Date.UTC(p[0],p[1]-1,p[2])/86400000)+25569};
 function mesDeValor(v){
  if(v===''||v==null)return '';
  if(typeof v=='number')return new Date(Math.round((v-25569)*86400000)).toISOString().slice(0,7);
  return String(v).slice(0,7);
 }
-function mostrarTodasLinhas(sd){
- sd.querySelectorAll('row').forEach(row=>row.removeAttribute('hidden'));
-}
-function limparApontamentosCR(sd,meses){
- let linhasMes=new Set();
+function limparCR(sd,meses){
+ let linhas=new Set();
  (abas['Cumprimento rota']||[]).forEach((r,i)=>{
-  if(i<9)return;
-  if(meses.has(mesDeValor(r[13]))||meses.has(mesDeValor(r[8])))linhasMes.add(i+1);
- });
+  if(i>=9&&(meses.has(mesDeValor(r[13]))||meses.has(mesDeValor(r[8]))))linhas.add(i+1)});
  sd.querySelectorAll('row').forEach(row=>{
-  let num=+row.getAttribute('r')||0;
-  if(!linhasMes.has(num))return;
+  if(!linhas.has(+row.getAttribute('r')||0))return;
   row.removeAttribute('hidden');
   [...row.querySelectorAll('c')].forEach(c=>{
-   let col=(c.getAttribute('r')||'').replace(/\d/g,'');
-   if(['F','I','J','L'].includes(col)){
-    c.removeAttribute('t');
-    while(c.firstChild)c.removeChild(c.firstChild);
-   }
-  });
- });
+   if(['F','I','J','L'].includes((c.getAttribute('r')||'').replace(/\d/g,''))){
+    c.removeAttribute('t');while(c.firstChild)c.removeChild(c.firstChild)}})});
 }
 function criarLinhaCR(sd,numero,ap){
  const NS=sd.documentElement.namespaceURI;
  let eq=equipamentos.find(x=>x.tag==ap.tag)||{};
- let sheetData=sd.querySelector('sheetData');
  let row=sd.createElementNS(NS,'row');row.setAttribute('r',numero);
- sheetData.appendChild(row);
+ sd.querySelector('sheetData').appendChild(row);
  let mes=ap.data.slice(0,7),primeiro=mes+'-01';
  let valores={A:corrigirArea(ap.area||eq.area||''),B:ap.desc||eq.desc||'',C:ap.tag,
-  D:eq.rodizio||'PI',E:eq.class||'',F:ap.situacao,G:1,H:0,
-  I:serialData(ap.data),J:ap.justificativa||'',K:serialData(primeiro),
-  L:ap.categoria||'Medição',M:'App Preditiva',N:serialData(primeiro),
-  O:mes.slice(5)+'/'+mes.slice(0,4)};
+  D:eq.rodizio||'PI',E:eq.class||'',F:ap.situacao,G:1,H:0,I:serialData(ap.data),
+  J:ap.justificativa||'',K:serialData(primeiro),L:ap.categoria||'Medição',
+  M:'App Preditiva',N:serialData(primeiro),O:mes.slice(5)+'/'+mes.slice(0,4)};
  Object.keys(valores).forEach(col=>{
   if(valores[col]===''||valores[col]==null)return;
   let c=sd.createElementNS(NS,'c');c.setAttribute('r',col+numero);
   if(['G','H','I','K','N'].includes(col)){
    let v=sd.createElementNS(NS,'v');v.textContent=valores[col];c.appendChild(v);
-  }else{
-   c.setAttribute('t','inlineStr');
+  }else{c.setAttribute('t','inlineStr');
    let is=sd.createElementNS(NS,'is'),t=sd.createElementNS(NS,'t');
-   t.textContent=String(valores[col]);is.appendChild(t);c.appendChild(is);
-  }
-  row.appendChild(c);
- });
- return numero;
+   t.textContent=String(valores[col]);is.appendChild(t);c.appendChild(is)}
+  row.appendChild(c)});
 }
 async function expandirTabelaCR(zip,sd,novaUltima){
  let dim=sd.querySelector('dimension');
- let refDim=dim?dim.getAttribute('ref'):null;
- if(refDim)dim.setAttribute('ref',refDim.replace(/\d+$/,novaUltima));
+ if(dim&&dim.getAttribute('ref'))dim.setAttribute('ref',dim.getAttribute('ref').replace(/\d+$/,novaUltima));
  sd.querySelectorAll('autoFilter').forEach(el=>{
-  let ref=el.getAttribute('ref');
-  if(ref)el.setAttribute('ref',ref.replace(/\d+$/,novaUltima))});
+  if(el.getAttribute('ref'))el.setAttribute('ref',el.getAttribute('ref').replace(/\d+$/,novaUltima))});
  sd.querySelectorAll('dataValidation').forEach(el=>{
-  let sq=el.getAttribute('sqref');
-  if(sq)el.setAttribute('sqref',sq.replace(/:\$?([A-Z]+)\$?\d+/g,':$1'+novaUltima))});
- let arquivos=Object.keys(zip.files).filter(n=>/^xl\/tables\/table\d+\.xml$/.test(n));
- for(let nome of arquivos){
+  if(el.getAttribute('sqref'))el.setAttribute('sqref',el.getAttribute('sqref').replace(/:\$?([A-Z]+)\$?\d+/g,':$1'+novaUltima))});
+ for(let nome of Object.keys(zip.files).filter(n=>/^xl\/tables\/table\d+\.xml$/.test(n))){
   let td=new DOMParser().parseFromString(await zip.file(nome).async('string'),'text/xml');
-  let tabela=td.querySelector('table');
-  if(tabela&&tabela.getAttribute('displayName')=='tblCumprimentoRota'){
-   let ref=tabela.getAttribute('ref');
-   if(ref)tabela.setAttribute('ref',ref.replace(/\d+$/,novaUltima));
+  let tab=td.querySelector('table');
+  if(tab&&tab.getAttribute('displayName')=='tblCumprimentoRota'){
+   if(tab.getAttribute('ref'))tab.setAttribute('ref',tab.getAttribute('ref').replace(/\d+$/,novaUltima));
    let af=td.querySelector('autoFilter');
-   if(af){let refAf=af.getAttribute('ref');
-    if(refAf)af.setAttribute('ref',refAf.replace(/\d+$/,novaUltima))}
+   if(af&&af.getAttribute('ref'))af.setAttribute('ref',af.getAttribute('ref').replace(/\d+$/,novaUltima));
    zip.file(nome,new XMLSerializer().serializeToString(td));
   }
  }
 }
 async function exportarExcel(){
  let modelo=await ler('modeloXlsx');
- if(!modelo)return alert('Importe a planilha gerencial uma vez nessa versão, pra guardar o modelo');
+ if(!modelo)return alert('Importe a planilha gerencial uma vez, pra guardar o modelo');
  try{
-  mostrarProgresso('📤 Exportar gerencial','Abrindo o modelo da planilha...',10);await respirar();
+  progresso('📤 Exportar gerencial','Abrindo o modelo...',10);await respirar();
   let zip=await JSZip.loadAsync(modelo);
-  mostrarProgresso('📤 Exportar gerencial','Atualizando a aba de equipamentos...',25);await respirar();
+  progresso('📤 Exportar gerencial','Atualizando equipamentos...',25);await respirar();
   let eq=await abrirAbaXml(zip,'EQUIPAMENTOS');
-  mostrarTodasLinhas(eq.sd);
+  eq.sd.querySelectorAll('row').forEach(r=>r.removeAttribute('hidden'));
   linhasExcluidas.forEach(l=>['A','B','C','D','E'].forEach(c=>definirCelula(eq.sd,c+l,'')));
-  for(let i=0;i<equipamentos.length;i++){
-   let x=equipamentos[i],l=x.linhaPlanilha;
-   if(i%100==0){mostrarProgresso('📤 Exportar gerencial','Equipamentos: '+(i+1)+' de '+equipamentos.length,25+(i+1)/Math.max(1,equipamentos.length)*20);await respirar()}
+  for(let i=0;i<equipamentos.length;i++){let x=equipamentos[i],l=x.linhaPlanilha;
+   if(i%100==0){progresso('📤 Exportar gerencial','Equipamentos: '+(i+1)+' de '+equipamentos.length,25+(i+1)/equipamentos.length*20);await respirar()}
    definirCelula(eq.sd,'A'+l,x.area);definirCelula(eq.sd,'B'+l,x.desc);
    definirCelula(eq.sd,'C'+l,x.tag);definirCelula(eq.sd,'D'+l,x.rodizio);
-   definirCelula(eq.sd,'E'+l,x.class);
-  }
+   definirCelula(eq.sd,'E'+l,x.class)}
   zip.file(eq.caminho,new XMLSerializer().serializeToString(eq.sd));
-  mostrarProgresso('📤 Exportar gerencial','Limpando apontamentos antigos dos meses do app...',50);await respirar();
-  let hoje=new Date();
-  let mesAtual=hoje.getFullYear()+'-'+String(hoje.getMonth()+1).padStart(2,'0');
-  let todosAp=Object.values(apontamentos).flat()
-   .filter(ap=>ap.data&&ap.situacao)
+  progresso('📤 Exportar gerencial','Limpando meses do app...',50);await respirar();
+  let todosAp=Object.values(apontamentos).flat().filter(ap=>ap.data&&ap.situacao)
    .sort((a,b)=>a.data.localeCompare(b.data));
-  let mesesAp=new Set(todosAp.map(ap=>ap.data.slice(0,7)));
-  mesesAp.add(mesAtual);
+  let mesesAp=new Set(todosAp.map(ap=>ap.data.slice(0,7)));mesesAp.add(hojeISO().slice(0,7));
   let cr=await abrirAbaXml(zip,'Cumprimento rota');
-  limparApontamentosCR(cr.sd,mesesAp);
+  limparCR(cr.sd,mesesAp);
   let linhasCR=(abas['Cumprimento rota']||[]).map((r,i)=>({r,linha:i+1})).slice(9);
-  let gravados=0,criadas=0,proxima=maiorLinha(cr.sd)+1;
-  for(let i=0;i<todosAp.length;i++){
-   let ap=todosAp[i];
-   if(i%50==0){mostrarProgresso('📤 Exportar gerencial','Apontamentos do app: '+(i+1)+' de '+todosAp.length,55+(i+1)/Math.max(1,todosAp.length)*25);await respirar()}
+  let gravados=0,criadas=0,proxima=1;
+  cr.sd.querySelectorAll('row').forEach(r=>proxima=Math.max(proxima,(+r.getAttribute('r')||0)+1));
+  for(let i=0;i<todosAp.length;i++){let ap=todosAp[i];
+   if(i%50==0){progresso('📤 Exportar gerencial','Apontamentos: '+(i+1)+' de '+todosAp.length,55+(i+1)/Math.max(1,todosAp.length)*25);await respirar()}
    let mesAp=ap.data.slice(0,7);
    let alvo=linhasCR.find(o=>String(o.r[2]).trim()==ap.tag&&
     (mesDeValor(o.r[13])==mesAp||mesDeValor(o.r[10])==mesAp));
-   if(!alvo){
-    criarLinhaCR(cr.sd,proxima,ap);
+   if(!alvo){criarLinhaCR(cr.sd,proxima,ap);
     linhasCR.push({r:[ap.area,ap.desc,ap.tag,'','','','','','',ap.data,ap.justificativa,mesAp+'-01','','',mesAp+'-01'],linha:proxima});
-    proxima++;criadas++;gravados++;continue;
-   }
+    proxima++;criadas++;gravados++;continue}
    let l=alvo.linha;
    definirCelula(cr.sd,'F'+l,ap.situacao);
    definirCelula(cr.sd,'I'+l,serialData(ap.data),true);
    definirCelula(cr.sd,'J'+l,ap.justificativa||'');
-   definirCelula(cr.sd,'L'+l,ap.categoria||'Medição');
-   gravados++;
-  }
+   definirCelula(cr.sd,'L'+l,ap.categoria||'Medição');gravados++}
   if(criadas)await expandirTabelaCR(zip,cr.sd,proxima-1);
   zip.file(cr.caminho,new XMLSerializer().serializeToString(cr.sd));
   let calc=eq.doc.querySelector('calcPr');
-  if(!calc){calc=eq.doc.createElementNS(eq.doc.documentElement.namespaceURI,'calcPr');eq.doc.documentElement.appendChild(calc)}
+  if(!calc){calc=eq.doc.createElementNS(eq.doc.documentElement.namespaceURI,'calcPr');
+   eq.doc.documentElement.appendChild(calc)}
   calc.setAttribute('fullCalcOnLoad','1');
   zip.file('xl/workbook.xml',new XMLSerializer().serializeToString(eq.doc));
-  mostrarProgresso('📤 Exportar gerencial','Gerando o arquivo final...',82);
-  let blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'},
-   meta=>mostrarProgresso('📤 Exportar gerencial','Gerando o arquivo final...',82+meta.percent*0.18));
-  prepararCompartilhar(blob,'Preditiva_Gerencial_atualizada.xlsx');
-  fecharProgresso();
-  alert('Gerencial limpa gerada, com apontamentos do app de '+mesesAp.size+' mês(es). Gravados: '+gravados+(criadas?'. Linhas novas: '+criadas:'')+'. Agora toca em Compartilhar ou Baixar.');
- }catch(e){fecharProgresso();alert('Erro ao gerar: '+e.message)}
+  progresso('📤 Exportar gerencial','Gerando o arquivo final...',82);
+  let blob=await zip.generateAsync({type:'blob',
+   mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'},
+   meta=>progresso('📤 Exportar gerencial','Gerando o arquivo final...',82+meta.percent*.18));
+  prepararCompartilhar(blob,'Preditiva_Gerencial_atualizada.xlsx');fecharProg();
+  alert('Gerencial gerada com '+mesesAp.size+' mês(es) do app. Gravados: '+gravados+
+   (criadas?'. Linhas novas: '+criadas:'')+'. Toque em Compartilhar ou Baixar.');
+ }catch(e){fecharProg();alert('Erro ao gerar: '+e.message)}
 }
-// ---------- NUVEM (PONTE GOOGLE DRIVE) ----------
 const LINK_NUVEM='https://script.google.com/macros/s/AKfycbxcsi9XM8bJbpylJSkD0Bf0zU0OER6QhP7rwLhZeO3mI4aymhBmIcikpL1ScfZbl5Zi/exec';
-async function atualizarNuvem(){
- try{
-  mostrarProgresso('☁️ Atualizar da nuvem','Conectando com a nuvem...',null);
-  let resp=await fetch(LINK_NUVEM,{cache:'no-store',redirect:'follow'});
-  if(!resp.ok)throw new Error('resposta '+resp.status);
-  let total=+resp.headers.get('content-length')||0;
-  let leitor=resp.body.getReader(),partes=[],recebido=0;
-  while(true){
-   let {done,value}=await leitor.read();
-   if(done)break;
-   partes.push(value);recebido+=value.length;
-   if(total)mostrarProgresso('☁️ Atualizar da nuvem','Baixando o backup...',recebido/total*60);
-   else mostrarProgresso('☁️ Atualizar da nuvem','Baixando o backup... '+(recebido/1048576).toFixed(1)+' MB',null);
-  }
-  mostrarProgresso('☁️ Atualizar da nuvem','Abrindo o pacote...',63);
-  let pacote=JSON.parse(await new Blob(partes).text());
-  if(pacote.erro)throw new Error(pacote.erro);
-  let b64=pacote.base64||pacote.conteudo||pacote.dados||pacote.arquivo||pacote.data||pacote.b64||'';
-  if(!b64){
-   let textos=Object.values(pacote).filter(v=>typeof v=='string');
-   b64=textos.sort((a,b)=>b.length-a.length)[0]||'';
-  }
-  if(!b64)throw new Error('a ponte respondeu sem o arquivo');
-  let bin=atob(b64.replace(/\s/g,''));
-  let bytes=new Uint8Array(bin.length);
-  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
-  if(bytes[0]!=0x50||bytes[1]!=0x4B)throw new Error('não veio o arquivo zip');
-  let zip=await JSZip.loadAsync(bytes);
-  let dados=JSON.parse(await zip.file('dados.json').async('string'));
-  let nome=pacote.nome||'backup da nuvem';
-  fecharProgresso();
-  if(!confirm('Baixei: '+nome+'\n\nSubstituir os dados atuais por esse backup?'))return;
-  mostrarProgresso('☁️ Atualizar da nuvem','Aplicando os dados...',68);
-  await restaurarDados(dados);
-  let chaves=await lerChaves();
-  for(let k of chaves)if(String(k).startsWith('foto_'))await apagarChave(k);
-  let nomes=Object.keys(zip.files).filter(n=>n.startsWith('fotos/')&&n.endsWith('.jpg'));
-  for(let i=0;i<nomes.length;i++){
-   mostrarProgresso('☁️ Atualizar da nuvem','Importando fotos: '+(i+1)+' de '+nomes.length,70+(i+1)/Math.max(1,nomes.length)*30);
-   let id=nomes[i].slice(6,-4);
-   let fotoB64=await zip.file(nomes[i]).async('base64');
-   await salvar('foto_'+id,'data:image/jpeg;base64,'+fotoB64);
-  }
-  await atualizarFotosIds();montarAreas();trocarAba('prog');
-  fecharProgresso();
-  alert('Atualizado da nuvem: '+equipamentos.length+' equipamentos e '+nomes.length+' foto(s)');
- }catch(e){
-  fecharProgresso();
-  alert('Não consegui atualizar da nuvem ('+e.message+'). Nada foi alterado.');
- }
-}
-async function enviarNuvem(){
- let senha=localStorage.getItem('senhaNuvem')||'';
- if(!senha){
-  senha=prompt('Digite a senha pra enviar pra nuvem:');
-  if(senha===null)return;
-  senha=senha.trim();
-  if(!senha)return alert('Senha em branco. Nada foi enviado.');
- }
- if(!confirm('Enviar o backup completo pra nuvem?\n\nEle vira a versão oficial pra quem tocar em Atualizar da nuvem.'))return;
- try{
-  let zip=new JSZip();
-  zip.file('dados.json',JSON.stringify(dadosBackup()));
-  let ids=[...fotosIds],gravadas=0;
-  for(let i=0;i<ids.length;i++){
-   mostrarProgresso('⬆️ Enviar pra nuvem','Preparando fotos: '+(i+1)+' de '+ids.length,(i+1)/Math.max(1,ids.length)*10);
-   let foto=await ler('foto_'+ids[i]);
-   if(foto&&foto.includes(',')){zip.file('fotos/'+ids[i]+'.jpg',foto.split(',')[1],{base64:true});gravadas++}
-  }
-  let nome='backup-preditiva-completo-'+carimbo()+'.zip';
-  mostrarProgresso('⬆️ Enviar pra nuvem','Montando o pacote...',12);
-  let b64=await zip.generateAsync({type:'base64',compression:'STORE'},
-   meta=>mostrarProgresso('⬆️ Enviar pra nuvem','Montando o pacote...',12+meta.percent*0.13));
-  let corpo=JSON.stringify({senha:senha,nome:nome,base64:b64});
-  let pacote=await new Promise((res,rej)=>{
-   let xhr=new XMLHttpRequest();
-   xhr.open('POST',LINK_NUVEM,true);
-   xhr.setRequestHeader('Content-Type','text/plain;charset=utf-8');
-   xhr.upload.onprogress=e=>{
-    if(e.lengthComputable)
-     mostrarProgresso('⬆️ Enviar pra nuvem','Enviando pra nuvem...',25+e.loaded/e.total*65);
-   };
-   xhr.upload.onload=()=>
-    mostrarProgresso('⬆️ Enviar pra nuvem','Chegou lá. Processando na nuvem...',null);
-   xhr.onload=()=>{
-    if(xhr.status<200||xhr.status>=300)return rej(new Error('resposta '+xhr.status));
-    try{res(JSON.parse(xhr.responseText))}
-    catch(e){rej(new Error('resposta inválida da ponte'))}
-   };
-   xhr.onerror=()=>rej(new Error('falha de conexão'));
-   mostrarProgresso('⬆️ Enviar pra nuvem','Enviando pra nuvem...',25);
-   xhr.send(corpo);
-  });
-  if(pacote.erro){
-   if(String(pacote.erro).includes('senha'))localStorage.removeItem('senhaNuvem');
-   throw new Error(pacote.erro);
-  }
-  localStorage.setItem('senhaNuvem',senha);
-  fecharProgresso();
-  alert('Enviado pra nuvem: '+(pacote.nome||nome)+'\n'+equipamentos.length+' equipamentos e '+gravadas+' foto(s)');
- }catch(e){
-  fecharProgresso();
-  alert('Não consegui enviar pra nuvem ('+e.message+'). Nada foi publicado.');
- }
-}
-// ---------- BACKUP ----------
-function carimbo(){
- let d=new Date(),p=n=>String(n).padStart(2,'0');
- return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes());
-}
-function dadosBackup(){
- return {versao:7,equipamentos,abas,apontamentos,fichas,linhasExcluidas};
-}
-function exportarBackup(){
- let blob=new Blob([JSON.stringify(dadosBackup())],{type:'application/json'});
- prepararCompartilhar(blob,'backup-preditiva-'+carimbo()+'.json');
-}
-async function exportarBackupCompleto(){
- try{
-  mostrarProgresso('📦 Backup completo','Preparando os dados...',5);await respirar();
-  let zip=new JSZip();
-  zip.file('dados.json',JSON.stringify(dadosBackup()));
-  let ids=[...fotosIds],gravadas=0;
-  for(let i=0;i<ids.length;i++){
-   mostrarProgresso('📦 Backup completo','Juntando fotos: '+(i+1)+' de '+ids.length,5+(i+1)/Math.max(1,ids.length)*55);
-   let foto=await ler('foto_'+ids[i]);
-   if(foto&&foto.includes(',')){zip.file('fotos/'+ids[i]+'.jpg',foto.split(',')[1],{base64:true});gravadas++}
-  }
-  mostrarProgresso('📦 Backup completo','Montando o arquivo...',62);
-  let blob=await zip.generateAsync({type:'blob',compression:'STORE'},
-   meta=>mostrarProgresso('📦 Backup completo','Montando o arquivo...',62+meta.percent*0.38));
-  prepararCompartilhar(blob,'backup-preditiva-completo-'+carimbo()+'.zip');
-  fecharProgresso();
-  alert('Backup completo pronto com '+gravadas+' foto(s), '+(blob.size/1048576).toFixed(1)+' MB. Agora toca no botão verde Compartilhar.');
- }catch(e){fecharProgresso();alert('Erro ao gerar backup completo: '+e.message)}
+function carimbo(){let d=new Date(),p=n=>String(n).padStart(2,'0');
+ return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())}
+const dadosBackup=()=>({versao:7,equipamentos,abas,apontamentos,fichas,linhasExcluidas});
+async function zipBackup(titulo){
+ let zip=new JSZip();zip.file('dados.json',JSON.stringify(dadosBackup()));
+ let ids=[...fotosIds],gravadas=0;
+ for(let i=0;i<ids.length;i++){
+  progresso(titulo,'Fotos: '+(i+1)+' de '+ids.length,5+(i+1)/Math.max(1,ids.length)*55);
+  let foto=await ler('foto_'+ids[i]);
+  if(foto&&foto.includes(',')){zip.file('fotos/'+ids[i]+'.jpg',foto.split(',')[1],{base64:true});gravadas++}}
+ return{zip,gravadas};
 }
 async function restaurarDados(dados){
  if(!dados.equipamentos)throw new Error('sem equipamentos');
  equipamentos=dados.equipamentos;abas=dados.abas||{};apontamentos=dados.apontamentos||{};
  fichas=dados.fichas||{};linhasExcluidas=dados.linhasExcluidas||[];
- preparar();sincronizarNotas();sincronizarFichas();await persistir();await salvar('abas',abas);
+ preparar();sincronizar();await persistir();await salvar('abas',abas);
+}
+async function aplicarZipBackup(zip,titulo){
+ let dados=JSON.parse(await zip.file('dados.json').async('string'));
+ progresso(titulo,'Aplicando os dados...',45);await restaurarDados(dados);
+ for(let k of await lerChaves())if(String(k).startsWith('foto_'))await apagarChave(k);
+ let nomes=Object.keys(zip.files).filter(n=>n.startsWith('fotos/')&&n.endsWith('.jpg'));
+ for(let i=0;i<nomes.length;i++){
+  progresso(titulo,'Fotos: '+(i+1)+' de '+nomes.length,50+(i+1)/Math.max(1,nomes.length)*50);
+  await salvar('foto_'+nomes[i].slice(6,-4),
+   'data:image/jpeg;base64,'+await zip.file(nomes[i]).async('base64'))}
+ await atualizarFotosIds();montarAreas();trocarAba('prog');
+ return nomes.length;
+}
+async function atualizarNuvem(){
+ try{
+  progresso('☁️ Atualizar da nuvem','Conectando...',null);
+  let resp=await fetch(LINK_NUVEM,{cache:'no-store',redirect:'follow'});
+  if(!resp.ok)throw new Error('resposta '+resp.status);
+  let total=+resp.headers.get('content-length')||0;
+  let leitor=resp.body.getReader(),partes=[],recebido=0;
+  while(true){let{done,value}=await leitor.read();if(done)break;
+   partes.push(value);recebido+=value.length;
+   total?progresso('☁️ Atualizar da nuvem','Baixando...',recebido/total*60)
+        :progresso('☁️ Atualizar da nuvem','Baixando... '+(recebido/1048576).toFixed(1)+' MB',null)}
+  progresso('☁️ Atualizar da nuvem','Abrindo o pacote...',63);
+  let pacote=JSON.parse(await new Blob(partes).text());
+  if(pacote.erro)throw new Error(pacote.erro);
+  let b64=pacote.base64||pacote.conteudo||pacote.dados||pacote.arquivo||pacote.data||pacote.b64||'';
+  if(!b64)b64=Object.values(pacote).filter(v=>typeof v=='string').sort((a,b)=>b.length-a.length)[0]||'';
+  if(!b64)throw new Error('a ponte respondeu sem o arquivo');
+  let bin=atob(b64.replace(/\s/g,'')),bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  if(bytes[0]!=0x50||bytes[1]!=0x4B)throw new Error('não veio o arquivo zip');
+  let zip=await JSZip.loadAsync(bytes);fecharProg();
+  if(!confirm('Baixei: '+(pacote.nome||'backup da nuvem')+'\n\nSubstituir os dados atuais?'))return;
+  progresso('☁️ Atualizar da nuvem','Aplicando...',68);
+  let n=await aplicarZipBackup(zip,'☁️ Atualizar da nuvem');fecharProg();
+  alert('Atualizado da nuvem: '+equipamentos.length+' equipamentos e '+n+' foto(s)');
+ }catch(e){fecharProg();alert('Não consegui atualizar da nuvem ('+e.message+'). Nada foi alterado.')}
+}
+async function enviarNuvem(){
+ let senha=localStorage.getItem('senhaNuvem')||'';
+ if(!senha){senha=prompt('Digite a senha pra enviar pra nuvem:');
+  if(senha===null)return;senha=senha.trim();
+  if(!senha)return alert('Senha em branco. Nada foi enviado.')}
+ if(!confirm('Enviar o backup completo pra nuvem? Ele vira a versão oficial.'))return;
+ try{
+  let{zip,gravadas}=await zipBackup('⬆️ Enviar pra nuvem');
+  let nome='backup-preditiva-completo-'+carimbo()+'.zip';
+  progresso('⬆️ Enviar pra nuvem','Montando o pacote...',62);
+  let b64=await zip.generateAsync({type:'base64',compression:'STORE'},
+   meta=>progresso('⬆️ Enviar pra nuvem','Montando o pacote...',62+meta.percent*.08));
+  let pacote=await new Promise((res,rej)=>{
+   let xhr=new XMLHttpRequest();xhr.open('POST',LINK_NUVEM,true);
+   xhr.setRequestHeader('Content-Type','text/plain;charset=utf-8');
+   xhr.upload.onprogress=e=>{if(e.lengthComputable)
+    progresso('⬆️ Enviar pra nuvem','Enviando...',70+e.loaded/e.total*25)};
+   xhr.upload.onload=()=>progresso('⬆️ Enviar pra nuvem','Processando na nuvem...',null);
+   xhr.onload=()=>{
+    if(xhr.status<200||xhr.status>=300)return rej(new Error('resposta '+xhr.status));
+    try{res(JSON.parse(xhr.responseText))}catch(e){rej(new Error('resposta inválida da ponte'))}};
+   xhr.onerror=()=>rej(new Error('falha de conexão'));
+   progresso('⬆️ Enviar pra nuvem','Enviando...',70);
+   xhr.send(JSON.stringify({senha,nome,base64:b64}))});
+  if(pacote.erro){
+   if(String(pacote.erro).includes('senha'))localStorage.removeItem('senhaNuvem');
+   throw new Error(pacote.erro)}
+  localStorage.setItem('senhaNuvem',senha);fecharProg();
+  alert('Enviado pra nuvem: '+(pacote.nome||nome)+'\n'+equipamentos.length+' equipamentos e '+gravadas+' foto(s)');
+ }catch(e){fecharProg();alert('Não consegui enviar pra nuvem ('+e.message+'). Nada foi publicado.')}
+}
+function exportarBackup(){
+ prepararCompartilhar(new Blob([JSON.stringify(dadosBackup())],{type:'application/json'}),
+  'backup-preditiva-'+carimbo()+'.json');
+}
+async function exportarBackupCompleto(){
+ try{
+  let{zip,gravadas}=await zipBackup('📦 Backup completo');
+  progresso('📦 Backup completo','Montando o arquivo...',62);
+  let blob=await zip.generateAsync({type:'blob',compression:'STORE'},
+   meta=>progresso('📦 Backup completo','Montando o arquivo...',62+meta.percent*.38));
+  prepararCompartilhar(blob,'backup-preditiva-completo-'+carimbo()+'.zip');fecharProg();
+  alert('Backup completo pronto com '+gravadas+' foto(s). Toque em Compartilhar.');
+ }catch(e){fecharProg();alert('Erro no backup completo: '+e.message)}
 }
 async function importarBackup(input){
  let f=input.files[0];if(!f)return;
  try{
   if(f.name.toLowerCase().endsWith('.zip')){
-   mostrarProgresso('♻️ Importar backup','Abrindo o arquivo...',10);await respirar();
-   let zip=await JSZip.loadAsync(f);
-   mostrarProgresso('♻️ Importar backup','Lendo os dados...',25);await respirar();
-   let dados=JSON.parse(await zip.file('dados.json').async('string'));
-   mostrarProgresso('♻️ Importar backup','Aplicando os dados...',40);
-   await restaurarDados(dados);
-   let nomes=Object.keys(zip.files).filter(n=>n.startsWith('fotos/')&&n.endsWith('.jpg'));
-   let restauradas=0;
-   for(let i=0;i<nomes.length;i++){
-    mostrarProgresso('♻️ Importar backup','Restaurando fotos: '+(i+1)+' de '+nomes.length,45+(i+1)/Math.max(1,nomes.length)*55);
-    let id=nomes[i].slice(6,-4);
-    let b64=await zip.file(nomes[i]).async('base64');
-    await salvar('foto_'+id,'data:image/jpeg;base64,'+b64);
-    restauradas++;
-   }
-   await atualizarFotosIds();montarAreas();trocarAba('prog');
-   fecharProgresso();
-   alert('Backup completo importado: '+equipamentos.length+' equipamentos e '+restauradas+' foto(s) restauradas');
+   progresso('♻️ Importar backup','Abrindo o arquivo...',10);await respirar();
+   let n=await aplicarZipBackup(await JSZip.loadAsync(f),'♻️ Importar backup');
+   fecharProg();alert('Backup importado: '+equipamentos.length+' equipamentos e '+n+' foto(s)');
   }else{
-   mostrarProgresso('♻️ Importar backup','Lendo o arquivo...',30);await respirar();
-   let dados=JSON.parse(await f.text());
-   mostrarProgresso('♻️ Importar backup','Aplicando os dados...',70);
-   await restaurarDados(dados);
-   montarAreas();trocarAba('prog');
-   fecharProgresso();
+   progresso('♻️ Importar backup','Lendo o arquivo...',30);await respirar();
+   await restaurarDados(JSON.parse(await f.text()));
+   montarAreas();trocarAba('prog');fecharProg();
    alert('Backup importado: '+equipamentos.length+' equipamentos');
   }
- }catch(e){fecharProgresso();alert('Arquivo de backup inválido: '+e.message)}
+ }catch(e){fecharProg();alert('Arquivo de backup inválido: '+e.message)}
  input.value='';
-}
-function recomprimir(dataUrl){
- return new Promise(res=>{
-  let img=new Image();
-  img.onload=()=>{
-   let cv=document.createElement('canvas'),escala=Math.min(1,800/img.width);
-   cv.width=img.width*escala;cv.height=img.height*escala;
-   cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
-   res(cv.toDataURL('image/jpeg',.65));
-  };
-  img.onerror=()=>res(dataUrl);
-  img.src=dataUrl;
- });
 }
 async function otimizarFotos(){
  let ids=[...fotosIds];
  if(!ids.length)return alert('Nenhuma foto pra otimizar');
- if(!confirm('Otimizar '+ids.length+' foto(s)? Elas ficam mais leves, sem perder a identificação.'))return;
+ if(!confirm('Otimizar '+ids.length+' foto(s)?'))return;
  let antes=0,depois=0,feitas=0;
  try{
   for(let i=0;i<ids.length;i++){
-   mostrarProgresso('🗜️ Otimizar fotos','Foto '+(i+1)+' de '+ids.length,(i+1)/ids.length*100);
-   let foto=await ler('foto_'+ids[i]);
-   if(!foto)continue;
+   progresso('🗜️ Otimizar fotos','Foto '+(i+1)+' de '+ids.length,(i+1)/ids.length*100);
+   let foto=await ler('foto_'+ids[i]);if(!foto)continue;
    antes+=foto.length;
-   let nova=await recomprimir(foto);
+   let nova=await new Promise(res=>{let img=new Image();
+    img.onload=()=>{let cv=document.createElement('canvas'),e=Math.min(1,800/img.width);
+     cv.width=img.width*e;cv.height=img.height*e;
+     cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+     res(cv.toDataURL('image/jpeg',.65))};
+    img.onerror=()=>res(foto);img.src=foto});
    if(nova.length<foto.length)await salvar('foto_'+ids[i],nova);
-   depois+=Math.min(nova.length,foto.length);
-   feitas++;
-  }
-  fecharProgresso();
-  alert(feitas+' foto(s) otimizadas. Antes: '+(antes*3/4/1048576).toFixed(1)+' MB. Depois: '+(depois*3/4/1048576).toFixed(1)+' MB.');
- }catch(e){fecharProgresso();alert('Erro ao otimizar: '+e.message)}
+   depois+=Math.min(nova.length,foto.length);feitas++}
+  fecharProg();
+  alert(feitas+' foto(s) otimizadas. Antes: '+(antes*3/4/1048576).toFixed(1)+
+   ' MB. Depois: '+(depois*3/4/1048576).toFixed(1)+' MB.');
+ }catch(e){fecharProg();alert('Erro ao otimizar: '+e.message)}
 }
 function salvarFoto(input){
  let f=input.files[0];if(!f)return;
- let img=new Image();img.onload=async()=>{
-  let cv=document.createElement('canvas'),escala=Math.min(1,800/img.width);
-  cv.width=img.width*escala;cv.height=img.height*escala;
-  cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
-  await salvar('foto_'+atual.id,cv.toDataURL('image/jpeg',.65));
-  fotosIds.add(atual.id);
-  alert('Foto salva offline');abrir(equipamentos.indexOf(atual));
- };img.src=URL.createObjectURL(f);
+ reduzirFoto(f,async url=>{
+  await salvar('foto_'+atual.id,url);fotosIds.add(atual.id);
+  alert('Foto salva offline');abrir(equipamentos.indexOf(atual))});
 }
-(async()=>{equipamentos=await ler('equipamentos')||[];abas=await ler('abas')||{};
+(async()=>{
+ montarInterface();
+ equipamentos=await ler('equipamentos')||[];abas=await ler('abas')||{};
  apontamentos=await ler('apontamentos')||{};fichas=await ler('fichas')||{};
  linhasExcluidas=await ler('linhasExcluidas')||[];
- preparar();let mudou=sincronizarNotas();if(sincronizarFichas()||mudou)await persistir();
- await atualizarFotosIds();montarAreas();mostrar()})();
+ preparar();if(sincronizar())await persistir();
+ await atualizarFotosIds();montarAreas();mostrar();
+})();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
